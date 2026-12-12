@@ -72,13 +72,13 @@ class CollectionSandboxTools:
         """Run a read-only SELECT against the sandbox payments table only."""
 
         statement = sql.strip()
-        if not re.match(r"(?is)^select\\b", statement):
+        if not re.match(r"(?is)^select\b", statement):
             raise ValueError("Only SELECT queries are permitted.")
         if ";" in statement.rstrip(";"):
             raise ValueError("Multiple SQL statements are not permitted.")
-        if re.search(r"(?is)\\b(insert|update|delete|drop|alter|attach|detach|pragma|vacuum)\\b", statement):
+        if re.search(r"(?is)\b(insert|update|delete|drop|alter|attach|detach|pragma|vacuum)\b", statement):
             raise ValueError("The query contains a prohibited SQL operation.")
-        table_names = re.findall(r"(?is)\\b(?:from|join)\\s+([a-z_][a-z0-9_]*)", statement)
+        table_names = re.findall(r"(?is)\b(?:from|join)\s+([a-z_][a-z0-9_]*)", statement)
         if not table_names or any(name.lower() != "payments" for name in table_names):
             raise ValueError("Queries are restricted to the sandbox payments table.")
 
@@ -216,7 +216,7 @@ class CollectionSandboxTools:
                 "error": f"Sandbox tests exceeded {self.TEST_TIMEOUT_SECONDS} seconds.",
             }
 
-        output = (completed.stdout + "\\n" + completed.stderr)[-8000:]
+        output = (completed.stdout + "\n" + completed.stderr)[-8000:]
         return {
             "passed": completed.returncode == 0,
             "return_code": completed.returncode,
