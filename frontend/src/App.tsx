@@ -88,6 +88,11 @@ function App() {
   const [reply, setReply] = useState("");
   const [stakeholder, setStakeholder] = useState("");
   const [decisionComment, setDecisionComment] = useState("");
+  const [decisionType, setDecisionType] = useState<"approved" | "rejected" | "request_changes">("approved");
+  const [blockerOpen, setBlockerOpen] = useState(false);
+  const [followUpOpen, setFollowUpOpen] = useState(false);
+  const [blockerForm, setBlockerForm] = useState({ title: "", description: "", blocker_type: "technical", owner: "", due_at: "" });
+  const [followUpForm, setFollowUpForm] = useState({ owner: "", message: "", due_at: "" });
   const [showDecision, setShowDecision] = useState(false);
   const [health, setHealth] = useState<"checking" | "online" | "offline">("checking");
   const [loading, setLoading] = useState(false);
@@ -239,7 +244,7 @@ function App() {
     try {
       await request("/api/v1/product/plans/" + plan.prd_id + "/decisions", config, {
         method: "POST",
-        body: JSON.stringify({ decision: "approved", stakeholder: stakeholder.trim(), comment: decisionComment.trim() })
+        body: JSON.stringify({ decision: decisionType, stakeholder: stakeholder.trim(), comment: decisionComment.trim() })
       });
       setShowDecision(false);
       setDecisionComment("");
@@ -252,17 +257,98 @@ function App() {
     }
   }
 
-  async function updateTicket(ticketId: string, status: string) {
+  async function updateTicket(ticketId: string, changes: Record<string, string | null>) {
     if (!selectedProductIssue) return;
     setSubmitting(true);
     try {
       await request("/api/v1/product/tickets/" + ticketId, config, {
-        method: "PATCH", body: JSON.stringify({ status })
+        method: "PATCH", body: JSON.stringify(changes)
       });
       await loadManagement(selectedProductIssue.issue_id);
-      setNotice("Ticket status updated.");
+      setNotice("Ticket updated.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to update the ticket.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function createBlocker(event: FormEvent) {
+    event.preventDefault();
+    if (!selectedProductIssue) return;
+    setSubmitting(true);
+    try {
+      await request("/api/v1/product/issues/" + selectedProductIssue.issue_id + "/blockers", config, {
+        method: "POST",
+        body: JSON.stringify({
+          title: blockerForm.title.trim(),
+          description: blockerForm.description.trim(),
+          blocker_type: blockerForm.blocker_type,
+          owner: blockerForm.owner.trim() || null,
+          due_at: blockerForm.due_at ? new Date(blockerForm.due_at).toISOString() : null
+        })
+      });
+      setBlockerForm({ title: "", description: "", blocker_type: "technical", owner: "", due_at: "" });
+      setBlockerOpen(false);
+      await loadManagement(selectedProductIssue.issue_id);
+      setNotice("Blocker recorded.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to create blocker.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function resolveBlocker(blockerId: string) {
+    if (!selectedProductIssue) return;
+    setSubmitting(true);
+    try {
+      await request("/api/v1/product/blockers/" + blockerId, config, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "resolved", resolution: "Resolved by a workspace stakeholder." })
+      });
+      await loadManagement(selectedProductIssue.issue_id);
+      setNotice("Blocker marked as resolved.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to resolve blocker.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function createFollowUp(event: FormEvent) {
+    event.preventDefault();
+    if (!selectedProductIssue) return;
+    setSubmitting(true);
+    try {
+      await request("/api/v1/product/issues/" + selectedProductIssue.issue_id + "/follow-ups", config, {
+        method: "POST",
+        body: JSON.stringify({
+          owner: followUpForm.owner.trim(),
+          message: followUpForm.message.trim(),
+          due_at: followUpForm.due_at ? new Date(followUpForm.due_at).toISOString() : null
+        })
+      });
+      setFollowUpForm({ owner: "", message: "", due_at: "" });
+      setFollowUpOpen(false);
+      await loadManagement(selectedProductIssue.issue_id);
+      setNotice("Follow-up assigned.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to create follow-up.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function completeFollowUp(followUpId: string) {
+    if (!selectedProductIssue) return;
+    setSubmitting(true);
+    try {
+      await request("/api/v1/product/follow-ups/" + followUpId + "/complete", config, { method: "POST" });
+      await loadManagement(selectedProductIssue.issue_id);
+      setNotice("Follow-up marked as complete.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to complete follow-up.");
     } finally {
       setSubmitting(false);
     }
@@ -407,13 +493,14 @@ function App() {
                   </div>
                   {management?.plans?.length ? <div className="panel prd-panel"><div className="panel-heading"><div><h2>Product requirements</h2><p>Latest version first · human approval required</p></div><StatusPill value={management.plans[0].status} /></div><div className="prd-content">
                     <div className="prd-title-row"><div><span className="version-tag">VERSION {management.plans[0].version}</span><h3>{management.plans[0].title}</h3></div><FileText size={22} /></div>
-                    <p className="prd-problem">{management.plans[0].problem_statement}</p>
+                    <p className="prd-problem">{management.plans[0].problem_statement}</p>{(management.plans[0].conflicts || []).filter((conflict: any) => conflict.status === "open").map((conflict: any) => <div className="conflict-warning" key={conflict.conflict_id}><AlertCircle size={15} /><div><strong>{conflict.title}</strong><span>{conflict.description}</span></div><StatusPill value="open" /></div>)}
                     <div className="prd-columns"><div><h4>Goals</h4><ul>{(management.plans[0].goals || []).map((x: string, i: number) => <li key={i}>{x}</li>)}</ul></div><div><h4>Acceptance criteria</h4><ul>{(management.plans[0].acceptance_criteria || []).map((x: string, i: number) => <li key={i}>{x}</li>)}</ul></div></div>
-                    {management.plans[0].status !== "approved" && <div className="approval-box"><div><strong><ShieldCheck size={16} /> Stakeholder approval</strong><p>The agent creates drafts only. A human stakeholder must make the decision.</p></div><button className="secondary-button small" onClick={() => setShowDecision((v) => !v)}>{showDecision ? "Cancel" : "Review & approve"}</button></div>}
-                    {showDecision && <form className="decision-form" onSubmit={submitDecision}><label>Stakeholder name<input required minLength={2} value={stakeholder} onChange={(e) => setStakeholder(e.target.value)} placeholder="Name of approver" /></label><label>Decision comment<textarea required minLength={3} value={decisionComment} onChange={(e) => setDecisionComment(e.target.value)} placeholder="Add context for this decision…" rows={2} /></label><button className="primary-button small" disabled={submitting}><Check size={15} /> Record approval</button></form>}
+                    {management.plans[0].status !== "approved" && <div className="approval-box"><div><strong><ShieldCheck size={16} /> Stakeholder approval</strong><p>The agent creates drafts only. A human stakeholder must make the decision.</p></div><button className="secondary-button small" onClick={() => setShowDecision((v) => !v)}>{showDecision ? "Cancel" : "Record decision"}</button></div>}
+                    {showDecision && <form className="decision-form" onSubmit={submitDecision}><label>Stakeholder name<input required minLength={2} value={stakeholder} onChange={(e) => setStakeholder(e.target.value)} placeholder="Name of stakeholder" /></label><label>Decision<select value={decisionType} onChange={(e) => setDecisionType(e.target.value as "approved" | "rejected" | "request_changes")}><option value="approved">Approve PRD</option><option value="request_changes">Request changes</option><option value="rejected">Reject PRD</option></select></label><label>Decision comment<textarea required minLength={3} value={decisionComment} onChange={(e) => setDecisionComment(e.target.value)} placeholder="Add context for this decision…" rows={2} /></label><button className="primary-button small" disabled={submitting}><Check size={15} /> Record decision</button></form>}
                   </div></div> : <div className="panel panel-placeholder"><EmptyState icon={FileText} title="No PRD generated yet" text="Generate a product plan to create a first-draft PRD and engineering ticket breakdown." /></div>}
-                  {management?.tickets?.length > 0 && <div className="panel tickets-panel"><div className="panel-heading"><div><h2>Engineering tickets</h2><p>Work items generated from the PRD</p></div><span className="ticket-count">{management.tickets.length} tickets</span></div><div className="ticket-list">{management.tickets.map((ticket: any) => <div className="ticket-row" key={ticket.ticket_id}><div className="ticket-type-icon"><Code2 size={16} /></div><div className="ticket-main"><strong>{ticket.title}</strong><span>{titleCase(ticket.ticket_type)} · {titleCase(ticket.priority)} priority</span></div><select value={ticket.status} onChange={(e) => void updateTicket(ticket.ticket_id, e.target.value)} disabled={submitting}><option value="open">Open</option><option value="in_progress">In progress</option><option value="blocked">Blocked</option><option value="done">Done</option></select></div>)}</div></div>}
-                  {management?.closure_validation && <div className="closure-note"><ShieldCheck size={17} /><span>Closure readiness: <strong>{management.closure_validation.eligible ? "Ready" : "Outstanding work remains"}</strong></span></div>}
+                  {management?.tickets?.length > 0 && <div className="panel tickets-panel"><div className="panel-heading"><div><h2>Engineering tickets</h2><p>Work items generated from the PRD</p></div><span className="ticket-count">{management.tickets.length} tickets</span></div><div className="ticket-list">{management.tickets.map((ticket: any) => <div className="ticket-row" key={ticket.ticket_id}><div className="ticket-type-icon"><Code2 size={16} /></div><div className="ticket-main"><strong>{ticket.title}</strong><span>{titleCase(ticket.ticket_type)} · {titleCase(ticket.priority)} priority</span></div><input className="ticket-owner-input" aria-label="Ticket owner" defaultValue={ticket.owner || ""} placeholder="Assign owner" onBlur={(e) => { const value = e.currentTarget.value.trim(); if (value !== (ticket.owner || "")) void updateTicket(ticket.ticket_id, { owner: value || null }); }} disabled={submitting} /><select aria-label="Ticket priority" value={ticket.priority} onChange={(e) => void updateTicket(ticket.ticket_id, { priority: e.target.value })} disabled={submitting}><option value="critical">Critical</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select><select aria-label="Ticket status" value={ticket.status} onChange={(e) => void updateTicket(ticket.ticket_id, { status: e.target.value })} disabled={submitting}><option value="open">Open</option><option value="in_progress">In progress</option><option value="blocked">Blocked</option><option value="done">Done</option></select></div>)}</div></div>}
+                  {management && <div className="panel blockers-panel"><div className="panel-heading"><div><h2>Blockers & follow-ups</h2><p>Track delivery dependencies and named actions.</p></div><div className="panel-actions"><button className="secondary-button small" onClick={() => { setBlockerOpen((v) => !v); setFollowUpOpen(false); }}><Plus size={14} /> Add blocker</button><button className="secondary-button small" onClick={() => { setFollowUpOpen((v) => !v); setBlockerOpen(false); }}><Plus size={14} /> Add follow-up</button></div></div><div className="blocker-followup-grid"><div><h3>Blockers</h3>{management.blockers?.length ? management.blockers.map((item: any) => <div className="work-item" key={item.blocker_id}><div><strong>{item.title}</strong><span>{titleCase(item.blocker_type)} · {item.owner || "No owner"}{item.due_at ? " · Due " + dateLabel(item.due_at) : ""}</span></div><div className="work-item-actions"><StatusPill value={item.status}/>{item.status === "open" && <button className="text-button" disabled={submitting} onClick={() => void resolveBlocker(item.blocker_id)}>Resolve</button>}</div></div>) : <p className="empty-inline">No blockers recorded.</p>}{blockerOpen && <form className="inline-work-form" onSubmit={createBlocker}><label>Title<input required minLength={5} value={blockerForm.title} onChange={(e) => setBlockerForm({ ...blockerForm, title: e.target.value })}/></label><label>Description<textarea required minLength={10} rows={2} value={blockerForm.description} onChange={(e) => setBlockerForm({ ...blockerForm, description: e.target.value })}/></label><div className="form-two-col"><label>Type<select value={blockerForm.blocker_type} onChange={(e) => setBlockerForm({ ...blockerForm, blocker_type: e.target.value })}><option value="technical">Technical</option><option value="dependency">Dependency</option><option value="resource">Resource</option><option value="decision">Decision</option><option value="external">External</option></select></label><label>Owner<input value={blockerForm.owner} onChange={(e) => setBlockerForm({ ...blockerForm, owner: e.target.value })} placeholder="Optional"/></label></div><label>Due date<input type="date" value={blockerForm.due_at} onChange={(e) => setBlockerForm({ ...blockerForm, due_at: e.target.value })}/></label><button className="primary-button small" disabled={submitting}>Save blocker</button></form>}</div><div><h3>Follow-ups</h3>{management.follow_ups?.length ? management.follow_ups.map((item: any) => <div className="work-item" key={item.follow_up_id}><div><strong>{item.message}</strong><span>{item.owner}{item.due_at ? " · Due " + dateLabel(item.due_at) : ""}</span></div><div className="work-item-actions"><StatusPill value={item.status}/>{item.status === "pending" && <button className="text-button" disabled={submitting} onClick={() => void completeFollowUp(item.follow_up_id)}>Complete</button>}</div></div>) : <p className="empty-inline">No follow-ups assigned.</p>}{followUpOpen && <form className="inline-work-form" onSubmit={createFollowUp}><label>Owner<input required minLength={2} value={followUpForm.owner} onChange={(e) => setFollowUpForm({ ...followUpForm, owner: e.target.value })} placeholder="Person responsible"/></label><label>Action<textarea required minLength={5} rows={2} value={followUpForm.message} onChange={(e) => setFollowUpForm({ ...followUpForm, message: e.target.value })} placeholder="Describe the follow-up action"/></label><label>Due date<input type="date" value={followUpForm.due_at} onChange={(e) => setFollowUpForm({ ...followUpForm, due_at: e.target.value })}/></label><button className="primary-button small" disabled={submitting}>Assign follow-up</button></form>}</div></div></div>}
+                  {management?.closure_validation && <div className="closure-note"><ShieldCheck size={17} /><span>Closure readiness: <strong>{management.closure_validation.eligible ? "Ready" : "Outstanding work remains"}</strong></span>{!management.closure_validation.eligible && <ul>{(management.closure_validation.missing_requirements || []).map((item: string, index: number) => <li key={index}>{item}</li>)}</ul>}</div>}
                 </div>
               </div>}
           </section>}
@@ -421,7 +508,7 @@ function App() {
           {view === "knowledge" && <section>
             <div className="page-heading"><div><div className="eyebrow">ORGANISATIONAL CONTEXT</div><h1>Knowledge base</h1><p>Search the documents and historical context used by the agent during issue triage.</p></div></div>
             <div className="panel knowledge-panel"><form className="knowledge-search" onSubmit={searchKnowledge}><div className="search-input"><Search size={17} /><input value={knowledgeQuery} onChange={(e) => setKnowledgeQuery(e.target.value)} placeholder="Search product docs, business rules, historical issues…" /></div><button className="primary-button" disabled={submitting || !knowledgeQuery.trim()}><Search size={16} /> Search knowledge</button></form>
-              {knowledgeResults.length ? <div className="knowledge-results">{knowledgeResults.map((item: any, index: number) => <div className="knowledge-result" key={item.knowledge_id || index}><div className="knowledge-result-top"><span className="source-type">{titleCase(item.source_type || "source")}</span><span className="match-score">{typeof item.score === "number" ? Math.round(item.score * 100) + "% match" : ""}</span></div><h3>{item.title}</h3><p>{item.content}</p><span className="result-source">Source ID: {item.source_id || item.knowledge_id || "Not provided"}</span></div>)}</div> : <EmptyState icon={BookOpen} title="Search organisational knowledge" text="Enter a topic or phrase to retrieve relevant active documents and historical issue context." />}
+              {knowledgeResults.length ? <div className="knowledge-results">{knowledgeResults.map((item: any, index: number) => <div className="knowledge-result" key={item.knowledge_id || index}><div className="knowledge-result-top"><span className="source-type">{titleCase(item.source_type || "source")}</span><span className="match-score">{typeof item.similarity === "number" ? Math.round(item.similarity * 100) + "% match" : ""}</span></div><h3>{item.title}</h3><p>{item.content}</p><span className="result-source">Source ID: {item.source_id || item.knowledge_id || "Not provided"}</span></div>)}</div> : <EmptyState icon={BookOpen} title="Search organisational knowledge" text="Enter a topic or phrase to retrieve relevant active documents and historical issue context." />}
             </div>
           </section>}
         </div>
