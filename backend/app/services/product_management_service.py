@@ -31,6 +31,7 @@ def _now() -> datetime:
 
 
 def _append_event(session, issue_id: str, event_type: str, message: str) -> None:
+    now = _now()
     sequence = session.scalar(
         select(func.count(IssueEventRecord.id)).where(IssueEventRecord.issue_id == issue_id)
     ) or 0
@@ -39,10 +40,25 @@ def _append_event(session, issue_id: str, event_type: str, message: str) -> None
             issue_id=issue_id,
             sequence=sequence,
             event_type=event_type,
-            timestamp=_now(),
+            timestamp=now,
             message=message,
         )
     )
+
+    # Keep the issue snapshot timeline aligned with the append-only event table.
+    # IssueService uses the timeline length to determine which events are new.
+    issue = session.get(IssueRecord, issue_id)
+    if issue is not None:
+        snapshot = dict(issue.state_snapshot or {})
+        timeline = list(snapshot.get("timeline", []))
+        timeline.append({
+            "event_type": event_type,
+            "timestamp": now.isoformat(),
+            "message": message,
+        })
+        snapshot["timeline"] = timeline
+        issue.state_snapshot = snapshot
+        issue.updated_at = now
 
 
 def _ticket_dict(ticket: EngineeringTicketRecord) -> dict:
