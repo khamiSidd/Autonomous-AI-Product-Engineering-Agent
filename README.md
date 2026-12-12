@@ -87,6 +87,26 @@ The default `APP_LLM_PROVIDER=mock` and `APP_EMBEDDING_PROVIDER=mock` work witho
 
 For Gemini or OpenAI, install the corresponding optional requirements file, configure `APP_LLM_PROVIDER`, `APP_LLM_MODEL`, `APP_EMBEDDING_PROVIDER`, `APP_EMBEDDING_MODEL`, and the relevant API key in `.env`. Never commit API keys.
 
+## Frontend
+
+A React + TypeScript workspace is available in `frontend/`. It includes the issue dashboard, conversational requirement gathering, investigation view, product planning, PRD approval, ticket status updates, and knowledge search.
+
+Run the API from the repository root:
+
+```bash
+uvicorn backend.app.main:app --reload
+```
+
+In a second terminal:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173`. The frontend connects to `http://localhost:8000` by default. Configure the API URL and optional shared API key in the interface Settings. See [frontend setup](frontend/README.md) for details.
+
 ## API endpoints
 
 | Method | Endpoint | Purpose |

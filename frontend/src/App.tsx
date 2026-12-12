@@ -167,6 +167,11 @@ function App() {
 
   const productIssues = issues.filter((issue) => ["new_feature", "enhancement"].includes(issue.classification?.category || ""));
   const selectedProductIssue = productIssues.find((issue) => issue.issue_id === productIssueId) || productIssues[0] || null;
+  useEffect(() => {
+    if (view === "product" && !productIssueId && productIssues.length) {
+      setProductIssueId(productIssues[0].issue_id);
+    }
+  }, [view, productIssueId, issues]);
 
   async function createIssue(event: FormEvent) {
     event.preventDefault();
@@ -408,7 +413,7 @@ function App() {
                     {showDecision && <form className="decision-form" onSubmit={submitDecision}><label>Stakeholder name<input required minLength={2} value={stakeholder} onChange={(e) => setStakeholder(e.target.value)} placeholder="Name of approver" /></label><label>Decision comment<textarea required minLength={3} value={decisionComment} onChange={(e) => setDecisionComment(e.target.value)} placeholder="Add context for this decision…" rows={2} /></label><button className="primary-button small" disabled={submitting}><Check size={15} /> Record approval</button></form>}
                   </div></div> : <div className="panel panel-placeholder"><EmptyState icon={FileText} title="No PRD generated yet" text="Generate a product plan to create a first-draft PRD and engineering ticket breakdown." /></div>}
                   {management?.tickets?.length > 0 && <div className="panel tickets-panel"><div className="panel-heading"><div><h2>Engineering tickets</h2><p>Work items generated from the PRD</p></div><span className="ticket-count">{management.tickets.length} tickets</span></div><div className="ticket-list">{management.tickets.map((ticket: any) => <div className="ticket-row" key={ticket.ticket_id}><div className="ticket-type-icon"><Code2 size={16} /></div><div className="ticket-main"><strong>{ticket.title}</strong><span>{titleCase(ticket.ticket_type)} · {titleCase(ticket.priority)} priority</span></div><select value={ticket.status} onChange={(e) => void updateTicket(ticket.ticket_id, e.target.value)} disabled={submitting}><option value="open">Open</option><option value="in_progress">In progress</option><option value="blocked">Blocked</option><option value="done">Done</option></select></div>)}</div></div>}
-                  {management?.closure_validation && <div className="closure-note"><ShieldCheck size={17} /><span>Closure readiness: <strong>{management.closure_validation.ready ? "Ready" : "Outstanding work remains"}</strong></span></div>}
+                  {management?.closure_validation && <div className="closure-note"><ShieldCheck size={17} /><span>Closure readiness: <strong>{management.closure_validation.eligible ? "Ready" : "Outstanding work remains"}</strong></span></div>}
                 </div>
               </div>}
           </section>}
