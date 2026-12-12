@@ -65,4 +65,5 @@
 - [x] Add request IDs, structured request logs, and Prometheus-compatible HTTP metrics
 - [x] Add optional API-key protection for `/api/v1` endpoints and document the security boundary
 - [x] Document local evaluation, setup, API security, observability, and limitations
-- [ ] Produce a recorded end-to-end demo and evaluate real-provider model quality
+- [x] Prepare an end-to-end recording script and evidence checklist
+- [ ] Record the end-to-end demo and evaluate real-provider model quality
