@@ -1,26 +1,28 @@
 # Autonomous AI Product & Engineering Agent
 
-An AI-native platform that turns natural-language business and operations requests into investigated, classified, tracked, and verifiable outcomes.
+An AI-native platform that turns natural-language business and operations requests into investigated, classified, planned, tracked, and verifiable outcomes.
 
 ## Current milestone
 
-**Milestone 4 — Bug investigation sandbox**
+**Milestone 5 — Product management and ownership**
 
 The backend currently supports:
-- Creating an issue from natural language and gathering requirements conversationally.
-- Classifying sufficiently clarified issues into the five assignment categories.
-- Persisting issue snapshots, messages, and decision events in SQL.
-- Retrieving source-aware organisational knowledge.
-- Investigating bug-classified issues in a deterministic collection-management sandbox.
-- Inspecting a sandbox API, read-only SQLite records, recent logs, and allowlisted source files.
-- Proposing a constrained correction in an isolated working copy and running sandbox acceptance tests.
-- Recording the evidence, proposed patch, test output, and required human review in the issue state.
+- Conversational requirement gathering and five-category issue classification.
+- SQL persistence, source-aware organisational knowledge retrieval, and historical issue matching.
+- Bounded bug investigation with a proposed patch tested in an isolated workspace.
+- Versioned product requirements documents (PRDs) and linked engineering tickets.
+- Explicit stakeholder approval, rejection, or change requests.
+- Manual recording and resolution of contradictory requirements.
+- Ticket ownership, priority and status updates.
+- Blockers with owners, due dates, resolution notes, and linked ticket status.
+- Follow-up assignments and completion.
+- Issue closure checks that block closure until the latest PRD is approved, its tickets are done, conflicts are resolved, blockers are closed, and follow-ups are complete.
 
-See [requirement gathering](docs/REQUIREMENT_GATHERING.md), [classification](docs/CLASSIFICATION.md), [persistence and knowledge](docs/PERSISTENCE_AND_KNOWLEDGE.md), [bug investigation](docs/BUG_INVESTIGATION.md), and the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
+See [requirement gathering](docs/REQUIREMENT_GATHERING.md), [classification](docs/CLASSIFICATION.md), [persistence and knowledge](docs/PERSISTENCE_AND_KNOWLEDGE.md), [bug investigation](docs/BUG_INVESTIGATION.md), [product management](docs/PRODUCT_MANAGEMENT.md), and the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
 
 ## Technology
 
-- Python 3.11+
+- Python 3.12 recommended
 - FastAPI
 - LangGraph
 - LangChain structured model and embedding integrations
@@ -29,8 +31,6 @@ See [requirement gathering](docs/REQUIREMENT_GATHERING.md), [classification](doc
 - Pytest
 
 ## Local setup
-
-Python 3.12 is recommended.
 
 ```bash
 git clone https://github.com/khamiSidd/Autonomous-AI-Product-Engineering-Agent.git
@@ -57,11 +57,9 @@ Set this in `.env`:
 APP_DATABASE_URL=postgresql+psycopg://agent:agent@localhost:5432/agentdb
 ```
 
-The Docker Compose credentials are for local development only. Change them before using a shared environment.
+These Docker Compose credentials are for local development only.
 
 ### SQLite fallback
-
-For a quick local smoke test, keep:
 
 ```env
 APP_DATABASE_URL=sqlite:///./data/agent.db
@@ -77,13 +75,9 @@ API documentation: `http://127.0.0.1:8000/docs`.
 
 ## Model and embedding configuration
 
-The default `APP_LLM_PROVIDER=mock` and `APP_EMBEDDING_PROVIDER=mock` modes work without API keys. Mock embeddings are deterministic hashed-token vectors and are only a local lexical baseline.
+The default `APP_LLM_PROVIDER=mock` and `APP_EMBEDDING_PROVIDER=mock` work without API keys. Mock embeddings are deterministic hashed-token vectors and are only a local lexical baseline.
 
-To use Gemini, install `requirements-gemini.txt`, set `APP_LLM_PROVIDER=google_genai`, `APP_LLM_MODEL` to a supported chat model, `APP_EMBEDDING_PROVIDER=google_genai`, `APP_EMBEDDING_MODEL=gemini-embedding-2-preview`, and `GOOGLE_API_KEY` in `.env`.
-
-To use OpenAI, install `requirements-openai.txt`, set `APP_LLM_PROVIDER=openai`, `APP_LLM_MODEL` to a supported chat model, `APP_EMBEDDING_PROVIDER=openai`, `APP_EMBEDDING_MODEL=text-embedding-3-small`, and `OPENAI_API_KEY` in `.env`.
-
-Never commit real API keys or secrets.
+For Gemini or OpenAI, install the corresponding optional requirements file, configure `APP_LLM_PROVIDER`, `APP_LLM_MODEL`, `APP_EMBEDDING_PROVIDER`, `APP_EMBEDDING_MODEL`, and the relevant API key in `.env`. Never commit API keys.
 
 ## API endpoints
 
@@ -93,8 +87,22 @@ Never commit real API keys or secrets.
 | POST | `/api/v1/issues` | Create an issue and start requirement gathering |
 | GET | `/api/v1/issues/{issue_id}` | Read persisted issue and conversation |
 | POST | `/api/v1/issues/{issue_id}/messages` | Add context and continue the conversation |
-| POST | `/api/v1/knowledge/documents` | Ingest a source-aware knowledge document |
-| GET | `/api/v1/knowledge/search?q=...` | Retrieve relevant active knowledge |
+| POST | `/api/v1/knowledge/documents` | Ingest source-aware knowledge |
+| GET | `/api/v1/knowledge/search?q=...` | Search active knowledge |
+| POST | `/api/v1/product/issues/{issue_id}/plans` | Generate a versioned PRD and engineering tickets |
+| GET | `/api/v1/product/issues/{issue_id}/plans` | List PRD versions |
+| POST | `/api/v1/product/plans/{prd_id}/decisions` | Record stakeholder approval / rejection / change request |
+| POST | `/api/v1/product/plans/{prd_id}/conflicts` | Record a requirement conflict |
+| POST | `/api/v1/product/conflicts/{conflict_id}/resolve` | Record an explicit conflict resolution |
+| PATCH | `/api/v1/product/tickets/{ticket_id}` | Update ticket owner, status, or priority |
+| POST | `/api/v1/product/issues/{issue_id}/blockers` | Create a blocker |
+| PATCH | `/api/v1/product/blockers/{blocker_id}` | Resolve, cancel, or reassign a blocker |
+| POST | `/api/v1/product/issues/{issue_id}/follow-ups` | Create an owned follow-up |
+| POST | `/api/v1/product/follow-ups/{follow_up_id}/complete` | Complete a follow-up |
+| GET | `/api/v1/product/issues/{issue_id}/management` | Read plans, tickets, blockers, follow-ups and closure readiness |
+| POST | `/api/v1/product/issues/{issue_id}/close` | Close only when delivery checks pass |
+
+See `/docs` for request schemas and interactive API exploration.
 
 ## Tests
 
@@ -102,24 +110,23 @@ Never commit real API keys or secrets.
 python -m pytest -v
 ```
 
-GitHub Actions runs the suite against PostgreSQL 16. Local tests use the database configured by `APP_DATABASE_URL`. The seeded bug acceptance tests are run separately in an isolated workspace by the investigation tools.
+GitHub Actions runs the suite against PostgreSQL 16. Local tests use the configured `APP_DATABASE_URL`.
 
 ## Current limitations
 
-- The mock analyzer/classifier and mock bug fixer are deterministic demonstrations; configure a real LLM provider for contextual reasoning.
-- The bug investigation tool is deliberately restricted to one seeded collection-summary defect and one allowlisted file.
-- The patch is tested in a copied workspace but is not merged, deployed, or applied to the checked-out source.
-- This is a filesystem/process-level sandbox, not a hardened OS container. Do not run untrusted patches or expose it as a public service.
-- Mock embeddings use feature hashing, not semantic embeddings.
-- Similarity ranking loads active vectors into Python; use pgvector or a dedicated vector database before scaling.
-- SQLAlchemy `create_all` is used for this prototype; add Alembic migrations before production.
-- Approval UI, authentication/RBAC, and audit permissions remain future work.
+- Mock requirement, classification, bug-fix, and product-planning agents are deterministic demonstrations. Configure a real LLM provider for model-generated reasoning.
+- Product ownership names are supplied explicitly; the system does not infer real staff or create assignments in external project trackers.
+- PRD generation creates drafts. Approval requires an explicit stakeholder decision recorded through the API. Authentication and role-based authorisation are not yet implemented.
+- Conflicts discovered by retrieval or entered by users require a human resolution. The prototype's retrieval conflict signal is limited and should not be treated as a complete policy contradiction detector.
+- Bug investigation is restricted to one seeded collection-summary defect and one allowlisted file. Its workspace is filesystem/process-level isolation, not a hardened container boundary.
+- Mock embeddings use feature hashing, not semantic embeddings. Similarity ranking currently loads active vectors into Python; use pgvector before scaling.
+- SQLAlchemy `create_all` is used for the prototype; managed Alembic migrations are still required.
+- The knowledge ingestion API is unauthenticated and must not be exposed publicly.
 
 ## Engineering principles
 
-1. Each issue has an explicit database-backed workflow state and conversation history.
-2. Agents share structured state rather than disconnected chat histories.
+1. Every issue has database-backed state, messages, and audit events.
+2. Agents share structured state and cite concrete evidence.
 3. External actions are bounded by explicit permissions.
-4. Proposed code changes are tested in an isolated sandbox; integration requires human approval.
-5. Decisions, evidence, source metadata, and state transitions are auditable.
-6. AI outputs remain proposals until validated.
+4. PRDs, tickets, and code fixes remain proposals until validated or approved by a person.
+5. Conflicts, decisions, blockers, follow-ups, and closure checks are auditable.

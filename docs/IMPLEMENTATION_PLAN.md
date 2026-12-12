@@ -52,9 +52,11 @@
 
 ## Milestone 5 — Product management and ownership
 
-- [ ] Generate versioned PRDs and engineering tickets
-- [ ] Add stakeholder approval and conflict handling
-- [ ] Track blockers, status changes, follow-ups, and closure validation
+- [x] Generate versioned PRDs and engineering tickets from completed requirements
+- [x] Record explicit stakeholder decisions; keep generated artifacts in draft until approved
+- [x] Record conflicting requirements and require accountable human resolution before approval
+- [x] Track ticket ownership, status, priority, blockers, and follow-ups
+- [x] Enforce closure validation for approved PRD, completed tickets, resolved blockers, and completed follow-ups
 
 ## Milestone 6 — Evaluation and delivery
 
