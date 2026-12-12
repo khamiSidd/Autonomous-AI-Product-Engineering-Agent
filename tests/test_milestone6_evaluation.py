@@ -1,8 +1,11 @@
+import json
+
 from backend.app.evaluation.runner import run_evaluation_suite
 
 
 def test_all_five_assignment_scenarios_pass_and_metrics_are_reported():
     report = run_evaluation_suite()
+    print(json.dumps(report, indent=2, ensure_ascii=False))
 
     assert report["all_passed"] is True, report
     assert report["metrics"]["scenarios_passed"] == 5
