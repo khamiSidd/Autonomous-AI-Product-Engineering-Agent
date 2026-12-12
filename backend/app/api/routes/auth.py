@@ -23,7 +23,7 @@ router = APIRouter(prefix="/auth", tags=["authentication"])
 
 def _normalise_email(email: str) -> str:
     value = email.strip().lower()
-    if not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", value):
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value):
         raise HTTPException(status_code=422, detail="Enter a valid email address.")
     return value
 
