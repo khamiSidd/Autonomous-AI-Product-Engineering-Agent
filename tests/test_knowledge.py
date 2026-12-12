@@ -39,6 +39,7 @@ def test_superseding_a_document_deactivates_the_old_version():
         source_type="business_rule",
         source_id="POLICY-002",
         version="2",
+        source_updated_at=datetime.now(timezone.utc),
         supersedes_id=old["knowledge_id"],
     )
 
