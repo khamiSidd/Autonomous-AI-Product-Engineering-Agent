@@ -4,21 +4,23 @@ An AI-native platform that turns natural-language business and operations reques
 
 ## Current milestone
 
-**Milestone 5 — Product management and ownership**
+**Milestone 6 — Evaluation and delivery**
 
 The backend currently supports:
 - Conversational requirement gathering and five-category issue classification.
 - SQL persistence, source-aware organisational knowledge retrieval, and historical issue matching.
 - Bounded bug investigation with a proposed patch tested in an isolated workspace.
 - Versioned product requirements documents (PRDs) and linked engineering tickets.
-- Explicit stakeholder approval, rejection, or change requests.
-- Manual recording and resolution of contradictory requirements.
+- Explicit stakeholder approval, rejection, and change requests.
+- Conflict records with named human resolution.
 - Ticket ownership, priority and status updates.
 - Blockers with owners, due dates, resolution notes, and linked ticket status.
 - Follow-up assignments and completion.
-- Issue closure checks that block closure until the latest PRD is approved, its tickets are done, conflicts are resolved, blockers are closed, and follow-ups are complete.
+- Closure checks for approved PRDs, completed tickets, resolved conflicts, blockers, and follow-ups.
+- Five executable assignment evaluation scenarios with measurable mock-mode scores.
+- Request IDs, structured request logs, Prometheus-compatible HTTP metrics, and an optional shared API-key boundary.
 
-See [requirement gathering](docs/REQUIREMENT_GATHERING.md), [classification](docs/CLASSIFICATION.md), [persistence and knowledge](docs/PERSISTENCE_AND_KNOWLEDGE.md), [bug investigation](docs/BUG_INVESTIGATION.md), [product management](docs/PRODUCT_MANAGEMENT.md), and the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
+See [requirement gathering](docs/REQUIREMENT_GATHERING.md), [classification](docs/CLASSIFICATION.md), [persistence and knowledge](docs/PERSISTENCE_AND_KNOWLEDGE.md), [bug investigation](docs/BUG_INVESTIGATION.md), [product management](docs/PRODUCT_MANAGEMENT.md), [evaluation and operations](docs/EVALUATION_AND_OPERATIONS.md), and the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
 
 ## Technology
 
@@ -73,6 +75,12 @@ uvicorn backend.app.main:app --reload
 
 API documentation: `http://127.0.0.1:8000/docs`.
 
+### Optional API access key
+
+Set `APP_API_ACCESS_TOKEN` to a long random secret in `.env`. When configured, all `/api/v1/*` endpoints require an `X-API-Key` header. `/health`, `/metrics`, and the OpenAPI documentation remain public.
+
+This is a single shared-key gate, not user authentication or role-based access control. Do not expose the service publicly as a multi-user application without adding identity and authorisation.
+
 ## Model and embedding configuration
 
 The default `APP_LLM_PROVIDER=mock` and `APP_EMBEDDING_PROVIDER=mock` work without API keys. Mock embeddings are deterministic hashed-token vectors and are only a local lexical baseline.
@@ -84,6 +92,7 @@ For Gemini or OpenAI, install the corresponding optional requirements file, conf
 | Method | Endpoint | Purpose |
 |---|---|---|
 | GET | `/health` | Health check |
+| GET | `/metrics` | Prometheus-compatible in-process request metrics |
 | POST | `/api/v1/issues` | Create an issue and start requirement gathering |
 | GET | `/api/v1/issues/{issue_id}` | Read persisted issue and conversation |
 | POST | `/api/v1/issues/{issue_id}/messages` | Add context and continue the conversation |
@@ -104,24 +113,40 @@ For Gemini or OpenAI, install the corresponding optional requirements file, conf
 
 See `/docs` for request schemas and interactive API exploration.
 
-## Tests
+## Tests and evaluation
+
+Run the test suite:
 
 ```bash
 python -m pytest -v
 ```
 
-GitHub Actions runs the suite against PostgreSQL 16. Local tests use the configured `APP_DATABASE_URL`.
+Run the five assignment evaluation scenarios and write a report:
+
+```bash
+python -m backend.app.evaluation.runner --output artifacts/evaluation-report.json
+```
+
+Use a dedicated development database for evaluation. The runner creates issue and knowledge records and does not clear the configured database.
+
+GitHub Actions runs the suite against PostgreSQL 16, executes the five scenarios, and uploads the JSON evaluation report as a workflow artifact.
+
+## Observability
+
+Every HTTP request receives an `X-Request-ID` response header and produces a structured JSON log containing the request ID, method, route template, status, and duration. Request bodies, query strings, and API keys are not logged.
+
+`GET /metrics` exposes in-process Prometheus counters. They reset when the application process restarts and are not shared across multiple workers.
 
 ## Current limitations
 
 - Mock requirement, classification, bug-fix, and product-planning agents are deterministic demonstrations. Configure a real LLM provider for model-generated reasoning.
+- Evaluation metrics are repeatable assignment regression checks; they do not measure real-provider quality statistically.
 - Product ownership names are supplied explicitly; the system does not infer real staff or create assignments in external project trackers.
-- PRD generation creates drafts. Approval requires an explicit stakeholder decision recorded through the API. Authentication and role-based authorisation are not yet implemented.
-- Conflicts discovered by retrieval or entered by users require a human resolution. The prototype's retrieval conflict signal is limited and should not be treated as a complete policy contradiction detector.
+- The optional API key is a shared-token gate only. Per-user identity, roles, and stakeholder authorisation are not implemented.
+- Conflicts discovered by retrieval or entered by users require human resolution. The prototype's retrieval conflict signal is limited and should not be treated as a complete policy contradiction detector.
 - Bug investigation is restricted to one seeded collection-summary defect and one allowlisted file. Its workspace is filesystem/process-level isolation, not a hardened container boundary.
 - Mock embeddings use feature hashing, not semantic embeddings. Similarity ranking currently loads active vectors into Python; use pgvector before scaling.
 - SQLAlchemy `create_all` is used for the prototype; managed Alembic migrations are still required.
-- The knowledge ingestion API is unauthenticated and must not be exposed publicly.
 
 ## Engineering principles
 

@@ -1,13 +1,23 @@
+import hmac
+import json
+import logging
+import time
 from contextlib import asynccontextmanager
+from uuid import uuid4
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
 from backend.app.api.routes.health import router as health_router
 from backend.app.api.routes.issues import router as issues_router
 from backend.app.api.routes.knowledge import router as knowledge_router
+from backend.app.api.routes.metrics import router as metrics_router
 from backend.app.api.routes.product_management import router as product_management_router
 from backend.app.core.config import settings
 from backend.app.database.session import init_db
+from backend.app.observability.metrics import http_metrics
+
+logger = logging.getLogger("agent.http")
 
 
 @asynccontextmanager
@@ -21,11 +31,69 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title=settings.app_name,
     description="An AI-native platform for business issue and product requirement workflows.",
-    version="0.3.0",
+    version="0.4.0",
     lifespan=lifespan,
 )
 
+
+@app.middleware("http")
+async def request_observability_and_api_key(request: Request, call_next):
+    """Log request metadata, collect metrics, and optionally protect API routes."""
+
+    request_id = str(uuid4())
+    started = time.perf_counter()
+    status_code = 500
+    response = None
+
+    try:
+        protected_prefix = settings.api_v1_prefix.rstrip("/") + "/"
+        if (
+            settings.api_access_token
+            and (
+                request.url.path == settings.api_v1_prefix
+                or request.url.path.startswith(protected_prefix)
+            )
+        ):
+            supplied = request.headers.get("X-API-Key", "")
+            if not supplied or not hmac.compare_digest(
+                supplied.encode("utf-8"),
+                settings.api_access_token.encode("utf-8"),
+            ):
+                response = JSONResponse(
+                    status_code=401,
+                    content={"detail": "A valid API key is required."},
+                )
+            else:
+                response = await call_next(request)
+        else:
+            response = await call_next(request)
+
+        status_code = response.status_code
+        response.headers["X-Request-ID"] = request_id
+        return response
+    finally:
+        duration = time.perf_counter() - started
+        route = request.scope.get("route")
+        route_label = getattr(route, "path", "unmatched")
+        method = request.method.upper()
+        http_metrics.record(method, route_label, status_code, duration)
+        logger.info(
+            json.dumps(
+                {
+                    "event": "http_request",
+                    "request_id": request_id,
+                    "method": method,
+                    "route": route_label,
+                    "status_code": status_code,
+                    "duration_ms": round(duration * 1000, 2),
+                },
+                separators=(",", ":"),
+            )
+        )
+
+
 app.include_router(health_router)
+app.include_router(metrics_router)
 app.include_router(issues_router, prefix=settings.api_v1_prefix)
 app.include_router(knowledge_router, prefix=settings.api_v1_prefix)
 app.include_router(product_management_router, prefix=settings.api_v1_prefix)

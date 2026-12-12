@@ -60,6 +60,9 @@
 
 ## Milestone 6 — Evaluation and delivery
 
-- [ ] Add scenario-based evaluations for all five assignment demonstrations
-- [ ] Measure classification quality, requirement completeness, tool success, and recovery behaviour
-- [ ] Add observability, access controls, setup instructions, and demo recording
+- [x] Add executable deterministic evaluations for all five assignment demonstrations
+- [x] Measure classification accuracy, requirement completeness, tool success, and recovery success
+- [x] Add request IDs, structured request logs, and Prometheus-compatible HTTP metrics
+- [x] Add optional API-key protection for `/api/v1` endpoints and document the security boundary
+- [x] Document local evaluation, setup, API security, observability, and limitations
+- [ ] Produce a recorded end-to-end demo and evaluate real-provider model quality

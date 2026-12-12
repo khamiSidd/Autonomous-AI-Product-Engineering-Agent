@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     embedding_provider: str = ""
     embedding_model: str = ""
     knowledge_stale_days: int = 180
+    api_access_token: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",

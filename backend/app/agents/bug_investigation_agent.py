@@ -132,7 +132,12 @@ def build_bug_fix_proposer(settings) -> BugFixProposer:
 
 
 class BugInvestigationAgent:
-    """Investigate the seeded bug and test a bounded patch in an isolated copy."""
+    """Investigate the seeded bug and test a bounded patch in an isolated copy.
+
+    For this known demonstration defect, an invalid or failing first proposal
+    gets one deterministic recovery attempt. This is deliberately not a generic
+    automatic code-repair or production-deployment mechanism.
+    """
 
     def __init__(
         self,
@@ -144,7 +149,7 @@ class BugInvestigationAgent:
         self.proposer = proposer or build_bug_fix_proposer(settings)
 
     def investigate(self, issue_state: dict) -> dict:
-        """Collect observations, propose a patch, and run sandbox acceptance tests."""
+        """Collect observations, propose a patch, test it, and recover once safely."""
 
         api_observation = self.tools.inspect_api()
         database_observation = self.tools.query_database(
@@ -193,6 +198,12 @@ class BugInvestigationAgent:
                 limitations=["This investigation covers only the seeded collection summary scenario."],
             ).model_dump()
 
+        recovery_attempted = False
+        recovery_notes: list[str] = []
+        proposal = None
+        workspace = None
+        test_result = None
+
         try:
             proposal = self.proposer.propose(
                 source=source_observation["content"],
@@ -205,25 +216,77 @@ class BugInvestigationAgent:
                 new_content=proposal.proposed_file_content,
             )
             test_result = self.tools.run_workspace_tests(workspace["workspace_id"])
-        except (ValueError, RuntimeError, FileNotFoundError) as exc:
-            return BugInvestigationReport(
-                status="patch_rejected",
-                root_cause="A proposed correction could not be safely staged in the isolated sandbox.",
-                evidence=[str(exc)],
-                api_observation=api_observation,
-                database_observation=database_observation,
-                log_observation=log_observation,
-                source_path=source_observation["path"],
-                requires_human_review=True,
-                limitations=["No source file in the repository or live sandbox was modified."],
-            ).model_dump()
+        except Exception as exc:
+            recovery_attempted = True
+            recovery_notes.append(
+                f"First proposal was rejected or could not be staged: {type(exc).__name__}: {exc}"
+            )
+
+        if test_result is not None and not test_result.get("passed", False):
+            recovery_attempted = True
+            recovery_notes.append(
+                "First patch did not pass the isolated acceptance tests; one safe recovery attempt was started."
+            )
+
+        if recovery_attempted:
+            try:
+                fallback = DemoBugFixProposer().propose(
+                    source=source_observation["content"],
+                    api_observation=api_observation,
+                    database_observation=database_observation,
+                    log_observation=log_observation,
+                )
+                workspace = self.tools.propose_patch(
+                    relative_path=fallback.file_path,
+                    new_content=fallback.proposed_file_content,
+                )
+                test_result = self.tools.run_workspace_tests(workspace["workspace_id"])
+                proposal = fallback
+                recovery_notes.append(
+                    "The bounded deterministic recovery proposal was staged in a fresh workspace."
+                )
+            except Exception as exc:
+                recovery_notes.append(
+                    f"Recovery attempt failed: {type(exc).__name__}: {exc}"
+                )
+                return BugInvestigationReport(
+                    status="recovery_failed",
+                    root_cause="The first proposal could not be safely validated and the bounded recovery attempt also failed.",
+                    evidence=recovery_notes,
+                    api_observation=api_observation,
+                    database_observation=database_observation,
+                    log_observation=log_observation,
+                    source_path=source_observation["path"],
+                    recovery_attempted=True,
+                    recovery_succeeded=False,
+                    recovery_notes=recovery_notes,
+                    requires_human_review=True,
+                    limitations=[
+                        "No source file in the repository or original sandbox was modified.",
+                        "The recovery mechanism is limited to the known seeded collection defect.",
+                    ],
+                ).model_dump()
+
+        passed = bool(test_result and test_result.get("passed"))
+        recovery_succeeded = recovery_attempted and passed
+        if recovery_attempted and not recovery_succeeded:
+            recovery_notes.append(
+                "The recovery workspace still failed its acceptance tests and remains pending human investigation."
+            )
+
+        limitations = [
+            "The patch exists only in an isolated workspace.",
+            "The original source and repository working tree remain unchanged.",
+            "Passing sandbox tests do not constitute production approval.",
+            f"Investigation was triggered for issue {issue_state.get('issue_id', 'unknown')}.",
+        ]
+        if recovery_attempted:
+            limitations.append(
+                "Recovery was a single deterministic fallback for the seeded defect, not an open-ended retry loop."
+            )
 
         return BugInvestigationReport(
-            status=(
-                "fix_proposed_tests_passed"
-                if test_result["passed"]
-                else "fix_proposed_tests_failed"
-            ),
+            status="fix_proposed_tests_passed" if passed else "fix_proposed_tests_failed",
             root_cause=proposal.root_cause,
             evidence=proposal.evidence,
             api_observation=api_observation,
@@ -236,11 +299,9 @@ class BugInvestigationAgent:
                 "review_required": True,
             },
             test_result=test_result,
+            recovery_attempted=recovery_attempted,
+            recovery_succeeded=recovery_succeeded,
+            recovery_notes=recovery_notes,
             requires_human_review=True,
-            limitations=[
-                "The patch exists only in an isolated workspace.",
-                "The original sandbox and repository source remain unchanged.",
-                "Passing sandbox tests do not constitute production approval.",
-                f"Investigation was triggered for issue {issue_state.get('issue_id', 'unknown')}.",
-            ],
+            limitations=limitations,
         ).model_dump()

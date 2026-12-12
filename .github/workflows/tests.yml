@@ -50,3 +50,13 @@ jobs:
 
       - name: Run test suite
         run: pytest
+
+      - name: Run five assignment evaluation scenarios
+        run: python -m backend.app.evaluation.runner --output artifacts/evaluation-report.json
+
+      - name: Upload evaluation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-evaluation-report
+          path: artifacts/evaluation-report.json
+          if-no-files-found: error

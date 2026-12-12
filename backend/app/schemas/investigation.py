@@ -11,5 +11,8 @@ class BugInvestigationReport(BaseModel):
     source_path: str | None = None
     proposed_patch: dict | None = None
     test_result: dict | None = None
+    recovery_attempted: bool = False
+    recovery_succeeded: bool = False
+    recovery_notes: list[str] = Field(default_factory=list)
     requires_human_review: bool = True
     limitations: list[str] = Field(default_factory=list)
