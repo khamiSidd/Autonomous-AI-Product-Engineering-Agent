@@ -4,7 +4,7 @@ from backend.app.evaluation.runner import run_evaluation_suite
 def test_all_five_assignment_scenarios_pass_and_metrics_are_reported():
     report = run_evaluation_suite()
 
-    assert report["all_passed"] is True
+    assert report["all_passed"] is True, report
     assert report["metrics"]["scenarios_passed"] == 5
     assert report["metrics"]["scenarios_total"] == 5
     assert report["metrics"]["classification_accuracy"] == 1.0
