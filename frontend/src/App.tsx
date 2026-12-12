@@ -78,6 +78,10 @@ function App() {
   const [management, setManagement] = useState<any>(null);
   const [knowledgeResults, setKnowledgeResults] = useState<any[]>([]);
   const [knowledgeQuery, setKnowledgeQuery] = useState("");
+  const [knowledgeAddOpen, setKnowledgeAddOpen] = useState(false);
+  const [knowledgeForm, setKnowledgeForm] = useState({ title: "", content: "", source_type: "product_document", source_id: "", version: "", entity_key: "" });
+  const [conflictResolvedBy, setConflictResolvedBy] = useState("");
+  const [conflictResolution, setConflictResolution] = useState("");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [apiBase, setApiBase] = useState(() => localStorage.getItem("agent_api_url") || envApiUrl);
@@ -369,6 +373,76 @@ function App() {
     }
   }
 
+  async function addKnowledgeDocument(event: FormEvent) {
+    event.preventDefault();
+    if (knowledgeForm.title.trim().length < 3 || knowledgeForm.content.trim().length < 10) return;
+    setSubmitting(true);
+    try {
+      const metadata = knowledgeForm.entity_key.trim()
+        ? { entity_key: knowledgeForm.entity_key.trim() }
+        : {};
+      const created = await request<any>("/api/v1/knowledge/documents", config, {
+        method: "POST",
+        body: JSON.stringify({
+          title: knowledgeForm.title.trim(),
+          content: knowledgeForm.content.trim(),
+          source_type: knowledgeForm.source_type,
+          source_id: knowledgeForm.source_id.trim() || null,
+          version: knowledgeForm.version.trim() || null,
+          metadata
+        })
+      });
+      setKnowledgeForm({ title: "", content: "", source_type: "product_document", source_id: "", version: "", entity_key: "" });
+      setKnowledgeAddOpen(false);
+      setKnowledgeResults((current) => [created, ...current]);
+      setNotice("Knowledge document added.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to add the knowledge document.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function resolveConflict(conflictId: string) {
+    if (!conflictResolvedBy.trim() || conflictResolution.trim().length < 10) return;
+    if (!selectedProductIssue) return;
+    setSubmitting(true);
+    try {
+      await request("/api/v1/product/conflicts/" + conflictId + "/resolve", config, {
+        method: "POST",
+        body: JSON.stringify({
+          resolved_by: conflictResolvedBy.trim(),
+          resolution: conflictResolution.trim()
+        })
+      });
+      setConflictResolvedBy("");
+      setConflictResolution("");
+      await loadManagement(selectedProductIssue.issue_id);
+      setNotice("Requirement conflict resolved.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to resolve the requirement conflict.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function closeProductIssue() {
+    if (!selectedProductIssue) return;
+    setSubmitting(true);
+    try {
+      await request("/api/v1/product/issues/" + selectedProductIssue.issue_id + "/close", config, {
+        method: "POST"
+      });
+      await loadManagement(selectedProductIssue.issue_id);
+      await loadIssues();
+      setNotice("Issue closed after the delivery checks passed.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to close this issue.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   function openIssue(issueId: string) {
     setView("issues");
     void loadIssue(issueId);
@@ -460,7 +534,7 @@ function App() {
                     <div className="message-avatar">{message.role === "assistant" ? <Bot size={16} /> : "U"}</div>
                     <div className="message-content"><div className="message-author">{message.role === "assistant" ? "Orbit agent" : "You"} <span>{message.role === "assistant" ? "AI ASSISTANT" : "REQUESTER"}</span></div><div className="message-bubble">{message.content}</div></div>
                   </div>)}</div>
-                  {!detail.is_complete ? <form className="reply-box" onSubmit={sendReply}><textarea value={reply} onChange={(event) => setReply(event.target.value)} placeholder="Add more context for the agent…" rows={3} /><div className="reply-footer"><span>Answer the agent’s latest question to continue.</span><button className="primary-button small" disabled={submitting || !reply.trim()}><Send size={14} /> Send response</button></div></form> : <div className="complete-note"><CheckCircle2 size={17} /><div><strong>Requirement gathering complete</strong><span>The agent has enough context to continue with classification and downstream work.</span></div></div>}
+                  {detail.is_complete && <div className="complete-note"><CheckCircle2 size={17} /><div><strong>Initial requirement gathering complete</strong><span>You can still add a clarification or new evidence. The agent will re-evaluate the request.</span></div></div>}<form className="reply-box" onSubmit={sendReply}><textarea value={reply} onChange={(event) => setReply(event.target.value)} placeholder={detail.is_complete ? "Add a clarification, correction or new evidence…" : "Add more context for the agent…"} rows={3} /><div className="reply-footer"><span>{detail.is_complete ? "New information can change the issue classification." : "Answer the agent’s latest question to continue."}</span><button className="primary-button small" disabled={submitting || !reply.trim()}><Send size={14} /> {detail.is_complete ? "Send clarification" : "Send response"}</button></div></form>}
                 </div>
                 <div className="side-stack">
                   <div className="panel info-panel"><div className="panel-heading compact"><h2>Agent assessment</h2><Sparkles size={16} /></div>
@@ -493,22 +567,23 @@ function App() {
                   </div>
                   {management?.plans?.length ? <div className="panel prd-panel"><div className="panel-heading"><div><h2>Product requirements</h2><p>Latest version first · human approval required</p></div><StatusPill value={management.plans[0].status} /></div><div className="prd-content">
                     <div className="prd-title-row"><div><span className="version-tag">VERSION {management.plans[0].version}</span><h3>{management.plans[0].title}</h3></div><FileText size={22} /></div>
-                    <p className="prd-problem">{management.plans[0].problem_statement}</p>{(management.plans[0].conflicts || []).filter((conflict: any) => conflict.status === "open").map((conflict: any) => <div className="conflict-warning" key={conflict.conflict_id}><AlertCircle size={15} /><div><strong>{conflict.title}</strong><span>{conflict.description}</span></div><StatusPill value="open" /></div>)}
+                    <p className="prd-problem">{management.plans[0].problem_statement}</p>{(management.plans[0].conflicts || []).map((conflict: any) => <div className="conflict-record" key={conflict.conflict_id}><div className="conflict-warning"><AlertCircle size={15} /><div><strong>{conflict.title}</strong><span>{conflict.description}</span></div><StatusPill value={conflict.status} /></div>{conflict.status === "open" ? <form className="conflict-resolve-form" onSubmit={(event) => { event.preventDefault(); void resolveConflict(conflict.conflict_id); }}><label>Resolved by<input required minLength={2} value={conflictResolvedBy} onChange={(e) => setConflictResolvedBy(e.target.value)} placeholder="Stakeholder name" /></label><label>Resolution<textarea required minLength={10} rows={2} value={conflictResolution} onChange={(e) => setConflictResolution(e.target.value)} placeholder="Record the agreed rule and why it takes precedence…" /></label><button className="secondary-button small" disabled={submitting || !conflictResolvedBy.trim() || conflictResolution.trim().length < 10}>Resolve conflict</button></form> : <p className="conflict-resolution-note">Resolved by {conflict.resolved_by || "stakeholder"}: {conflict.resolution}</p>}</div>)}
                     <div className="prd-columns"><div><h4>Goals</h4><ul>{(management.plans[0].goals || []).map((x: string, i: number) => <li key={i}>{x}</li>)}</ul></div><div><h4>Acceptance criteria</h4><ul>{(management.plans[0].acceptance_criteria || []).map((x: string, i: number) => <li key={i}>{x}</li>)}</ul></div></div>
                     {management.plans[0].status !== "approved" && <div className="approval-box"><div><strong><ShieldCheck size={16} /> Stakeholder approval</strong><p>The agent creates drafts only. A human stakeholder must make the decision.</p></div><button className="secondary-button small" onClick={() => setShowDecision((v) => !v)}>{showDecision ? "Cancel" : "Record decision"}</button></div>}
                     {showDecision && <form className="decision-form" onSubmit={submitDecision}><label>Stakeholder name<input required minLength={2} value={stakeholder} onChange={(e) => setStakeholder(e.target.value)} placeholder="Name of stakeholder" /></label><label>Decision<select value={decisionType} onChange={(e) => setDecisionType(e.target.value as "approved" | "rejected" | "request_changes")}><option value="approved">Approve PRD</option><option value="request_changes">Request changes</option><option value="rejected">Reject PRD</option></select></label><label>Decision comment<textarea required minLength={3} value={decisionComment} onChange={(e) => setDecisionComment(e.target.value)} placeholder="Add context for this decision…" rows={2} /></label><button className="primary-button small" disabled={submitting}><Check size={15} /> Record decision</button></form>}
                   </div></div> : <div className="panel panel-placeholder"><EmptyState icon={FileText} title="No PRD generated yet" text="Generate a product plan to create a first-draft PRD and engineering ticket breakdown." /></div>}
                   {management?.tickets?.length > 0 && <div className="panel tickets-panel"><div className="panel-heading"><div><h2>Engineering tickets</h2><p>Work items generated from the PRD</p></div><span className="ticket-count">{management.tickets.length} tickets</span></div><div className="ticket-list">{management.tickets.map((ticket: any) => <div className="ticket-row" key={ticket.ticket_id}><div className="ticket-type-icon"><Code2 size={16} /></div><div className="ticket-main"><strong>{ticket.title}</strong><span>{titleCase(ticket.ticket_type)} · {titleCase(ticket.priority)} priority</span></div><input className="ticket-owner-input" aria-label="Ticket owner" defaultValue={ticket.owner || ""} placeholder="Assign owner" onBlur={(e) => { const value = e.currentTarget.value.trim(); if (value !== (ticket.owner || "")) void updateTicket(ticket.ticket_id, { owner: value || null }); }} disabled={submitting} /><select aria-label="Ticket priority" value={ticket.priority} onChange={(e) => void updateTicket(ticket.ticket_id, { priority: e.target.value })} disabled={submitting}><option value="critical">Critical</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select><select aria-label="Ticket status" value={ticket.status} onChange={(e) => void updateTicket(ticket.ticket_id, { status: e.target.value })} disabled={submitting}><option value="open">Open</option><option value="in_progress">In progress</option><option value="blocked">Blocked</option><option value="done">Done</option></select></div>)}</div></div>}
                   {management && <div className="panel blockers-panel"><div className="panel-heading"><div><h2>Blockers & follow-ups</h2><p>Track delivery dependencies and named actions.</p></div><div className="panel-actions"><button className="secondary-button small" onClick={() => { setBlockerOpen((v) => !v); setFollowUpOpen(false); }}><Plus size={14} /> Add blocker</button><button className="secondary-button small" onClick={() => { setFollowUpOpen((v) => !v); setBlockerOpen(false); }}><Plus size={14} /> Add follow-up</button></div></div><div className="blocker-followup-grid"><div><h3>Blockers</h3>{management.blockers?.length ? management.blockers.map((item: any) => <div className="work-item" key={item.blocker_id}><div><strong>{item.title}</strong><span>{titleCase(item.blocker_type)} · {item.owner || "No owner"}{item.due_at ? " · Due " + dateLabel(item.due_at) : ""}</span></div><div className="work-item-actions"><StatusPill value={item.status}/>{item.status === "open" && <button className="text-button" disabled={submitting} onClick={() => void resolveBlocker(item.blocker_id)}>Resolve</button>}</div></div>) : <p className="empty-inline">No blockers recorded.</p>}{blockerOpen && <form className="inline-work-form" onSubmit={createBlocker}><label>Title<input required minLength={5} value={blockerForm.title} onChange={(e) => setBlockerForm({ ...blockerForm, title: e.target.value })}/></label><label>Description<textarea required minLength={10} rows={2} value={blockerForm.description} onChange={(e) => setBlockerForm({ ...blockerForm, description: e.target.value })}/></label><div className="form-two-col"><label>Type<select value={blockerForm.blocker_type} onChange={(e) => setBlockerForm({ ...blockerForm, blocker_type: e.target.value })}><option value="technical">Technical</option><option value="dependency">Dependency</option><option value="resource">Resource</option><option value="decision">Decision</option><option value="external">External</option></select></label><label>Owner<input value={blockerForm.owner} onChange={(e) => setBlockerForm({ ...blockerForm, owner: e.target.value })} placeholder="Optional"/></label></div><label>Due date<input type="date" value={blockerForm.due_at} onChange={(e) => setBlockerForm({ ...blockerForm, due_at: e.target.value })}/></label><button className="primary-button small" disabled={submitting}>Save blocker</button></form>}</div><div><h3>Follow-ups</h3>{management.follow_ups?.length ? management.follow_ups.map((item: any) => <div className="work-item" key={item.follow_up_id}><div><strong>{item.message}</strong><span>{item.owner}{item.due_at ? " · Due " + dateLabel(item.due_at) : ""}</span></div><div className="work-item-actions"><StatusPill value={item.status}/>{item.status === "pending" && <button className="text-button" disabled={submitting} onClick={() => void completeFollowUp(item.follow_up_id)}>Complete</button>}</div></div>) : <p className="empty-inline">No follow-ups assigned.</p>}{followUpOpen && <form className="inline-work-form" onSubmit={createFollowUp}><label>Owner<input required minLength={2} value={followUpForm.owner} onChange={(e) => setFollowUpForm({ ...followUpForm, owner: e.target.value })} placeholder="Person responsible"/></label><label>Action<textarea required minLength={5} rows={2} value={followUpForm.message} onChange={(e) => setFollowUpForm({ ...followUpForm, message: e.target.value })} placeholder="Describe the follow-up action"/></label><label>Due date<input type="date" value={followUpForm.due_at} onChange={(e) => setFollowUpForm({ ...followUpForm, due_at: e.target.value })}/></label><button className="primary-button small" disabled={submitting}>Assign follow-up</button></form>}</div></div></div>}
-                  {management?.closure_validation && <div className="closure-note"><ShieldCheck size={17} /><span>Closure readiness: <strong>{management.closure_validation.eligible ? "Ready" : "Outstanding work remains"}</strong></span>{!management.closure_validation.eligible && <ul>{(management.closure_validation.missing_requirements || []).map((item: string, index: number) => <li key={index}>{item}</li>)}</ul>}</div>}
+                  {management?.closure_validation && <div className="closure-note"><ShieldCheck size={17} /><span>Closure readiness: <strong>{management.closure_validation.eligible ? "Ready" : "Outstanding work remains"}</strong></span>{management.closure_validation.eligible && <button className="primary-button small" disabled={submitting || selectedProductIssue?.status === "closed"} onClick={closeProductIssue}>{selectedProductIssue?.status === "closed" ? "Issue closed" : "Close issue"}</button>}{!management.closure_validation.eligible && <ul>{(management.closure_validation.missing_requirements || []).map((item: string, index: number) => <li key={index}>{item}</li>)}</ul>}</div>}
                 </div>
               </div>}
           </section>}
 
           {view === "knowledge" && <section>
-            <div className="page-heading"><div><div className="eyebrow">ORGANISATIONAL CONTEXT</div><h1>Knowledge base</h1><p>Search the documents and historical context used by the agent during issue triage.</p></div></div>
+            <div className="page-heading"><div><div className="eyebrow">ORGANISATIONAL CONTEXT</div><h1>Knowledge base</h1><p>Search the documents and historical context used by the agent during issue triage.</p></div><button className="primary-button" onClick={() => setKnowledgeAddOpen((value) => !value)}><Plus size={16} /> Add document</button></div>
             <div className="panel knowledge-panel"><form className="knowledge-search" onSubmit={searchKnowledge}><div className="search-input"><Search size={17} /><input value={knowledgeQuery} onChange={(e) => setKnowledgeQuery(e.target.value)} placeholder="Search product docs, business rules, historical issues…" /></div><button className="primary-button" disabled={submitting || !knowledgeQuery.trim()}><Search size={16} /> Search knowledge</button></form>
-              {knowledgeResults.length ? <div className="knowledge-results">{knowledgeResults.map((item: any, index: number) => <div className="knowledge-result" key={item.knowledge_id || index}><div className="knowledge-result-top"><span className="source-type">{titleCase(item.source_type || "source")}</span><span className="match-score">{typeof item.similarity === "number" ? Math.round(item.similarity * 100) + "% match" : ""}</span></div><h3>{item.title}</h3><p>{item.content}</p><span className="result-source">Source ID: {item.source_id || item.knowledge_id || "Not provided"}</span></div>)}</div> : <EmptyState icon={BookOpen} title="Search organisational knowledge" text="Enter a topic or phrase to retrieve relevant active documents and historical issue context." />}
+              {knowledgeAddOpen && <form className="knowledge-add-form" onSubmit={addKnowledgeDocument}><div className="knowledge-form-heading"><div><strong>Add organisational knowledge</strong><span>New content is indexed and available to future issue workflows.</span></div><button type="button" className="icon-button" onClick={() => setKnowledgeAddOpen(false)} aria-label="Close form"><X size={16}/></button></div><label>Document title<input required minLength={3} maxLength={500} value={knowledgeForm.title} onChange={(e) => setKnowledgeForm({ ...knowledgeForm, title: e.target.value })} placeholder="e.g. Report export retention policy"/></label><label>Content<textarea required minLength={10} maxLength={20000} rows={4} value={knowledgeForm.content} onChange={(e) => setKnowledgeForm({ ...knowledgeForm, content: e.target.value })} placeholder="Add the policy, product documentation or historical issue details…"/></label><div className="form-two-col"><label>Source type<select value={knowledgeForm.source_type} onChange={(e) => setKnowledgeForm({ ...knowledgeForm, source_type: e.target.value })}><option value="product_document">Product document</option><option value="historical_issue">Historical issue</option><option value="prd">PRD</option><option value="business_rule">Business rule</option></select></label><label>Source ID <span className="optional-label">Optional</span><input value={knowledgeForm.source_id} onChange={(e) => setKnowledgeForm({ ...knowledgeForm, source_id: e.target.value })} placeholder="Document or policy ID"/></label><label>Version <span className="optional-label">Optional</span><input value={knowledgeForm.version} onChange={(e) => setKnowledgeForm({ ...knowledgeForm, version: e.target.value })} placeholder="e.g. 1.0"/></label><label>Entity key <span className="optional-label">Optional</span><input value={knowledgeForm.entity_key} onChange={(e) => setKnowledgeForm({ ...knowledgeForm, entity_key: e.target.value })} placeholder="Shared key for related rules"/></label></div><div className="knowledge-form-footer"><span>Entity keys help the prototype flag potentially conflicting sources.</span><button className="primary-button small" disabled={submitting || knowledgeForm.title.trim().length < 3 || knowledgeForm.content.trim().length < 10}>{submitting ? <LoaderCircle className="spin" size={14}/> : <Plus size={14}/>} Save document</button></div></form>}
+              {knowledgeResults.length ? <div className="knowledge-results">{knowledgeResults.map((item: any, index: number) => <div className="knowledge-result" key={item.knowledge_id || index}><div className="knowledge-result-top"><span className="source-type">{titleCase(item.source_type || "source")}</span><span className="match-score">{typeof item.similarity === "number" ? Math.round(item.similarity * 100) + "% match" : ""}</span></div><h3>{item.title}</h3><p>{item.content}</p><div className="knowledge-result-foot"><span className="result-source">Source ID: {item.source_id || item.knowledge_id || "Not provided"}</span>{item.possible_conflict && <span className="conflict-result-tag"><AlertCircle size={12}/> Possible conflict</span>}{item.is_stale && <span className="stale-result-tag">Stale source</span>}</div></div>)}</div> : <EmptyState icon={BookOpen} title="Search organisational knowledge" text="Enter a topic or phrase to retrieve relevant active documents and historical issue context." />}
             </div>
           </section>}
         </div>
