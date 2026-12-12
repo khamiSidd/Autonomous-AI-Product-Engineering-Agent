@@ -52,6 +52,20 @@ def test_generates_versioned_prd_and_linked_tickets(client):
     assert listed.status_code == 200
     assert [plan["version"] for plan in listed.json()] == [2, 1]
 
+    # Product-management audit events must remain in the issue snapshot timeline,
+    # otherwise later issue updates can skip events when appending to the event table.
+    continued = client.post(
+        f"/api/v1/issues/{issue_id}/messages",
+        json={"message": "Keep the existing report columns unchanged."},
+    )
+    assert continued.status_code == 200
+    restored = client.get(f"/api/v1/issues/{issue_id}")
+    assert restored.status_code == 200
+    assert any(
+        event["event_type"] == "product_plan_generated"
+        for event in restored.json()["timeline"]
+    )
+
 
 def test_conflicting_requirements_block_approval_until_resolved(client):
     issue_id = complete_feature_issue(client)
