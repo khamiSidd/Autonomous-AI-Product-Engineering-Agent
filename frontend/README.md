@@ -18,7 +18,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. The default API URL is http://localhost:8000. Change the API URL and optional shared API key from Settings.
+Open http://localhost:5173. The default API URL is http://localhost:8000. On a new database, create the first workspace administrator from the one-time setup screen. Sign in with that account, then use Settings to create workspace users and assign roles. Set APP_AUTH_SECRET (32+ characters) in the backend .env to keep sessions valid across restarts.
 
 For a different API origin, set VITE_API_BASE_URL in frontend/.env.local.
 
@@ -29,6 +29,9 @@ For a different API origin, set VITE_API_BASE_URL in frontend/.env.local.
 - Bug investigation evidence, proposed patch status and sandbox test result.
 - Product planning with PRD generation, stakeholder approval/rejection/change requests, conflict resolution, ticket ownership/priority/status, blockers, follow-ups and closure.
 - Knowledge document ingestion, source metadata, entity keys, search, possible-conflict and stale-source indicators.
-- API health indicator and configurable API URL / optional API key.
+- Login and one-time first-admin setup; short-lived bearer sessions.
+- Admin workspace member management with role assignment and account suspension.
+- Role-aware navigation and controls, backed by server-side endpoint permissions.
+- API health indicator and configurable API URL / optional additional API key.
 
-The API key setting matches the backend's shared-key gate. It is not user authentication or role-based access control.
+The optional API key is an additional shared-secret gate. Individual accounts, roles, and endpoint permissions are handled by bearer authentication and backend RBAC.

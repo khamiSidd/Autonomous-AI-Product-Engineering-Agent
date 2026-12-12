@@ -5,10 +5,11 @@ import time
 from contextlib import asynccontextmanager
 from uuid import uuid4
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from backend.app.api.routes.auth import router as auth_router
 from backend.app.api.routes.health import router as health_router
 from backend.app.api.routes.issues import router as issues_router
 from backend.app.api.routes.knowledge import router as knowledge_router
@@ -17,6 +18,7 @@ from backend.app.api.routes.product_management import router as product_manageme
 from backend.app.core.config import settings
 from backend.app.database.session import init_db
 from backend.app.observability.metrics import http_metrics
+from backend.app.security.auth import get_current_user
 
 logger = logging.getLogger("agent.http")
 
@@ -90,6 +92,8 @@ async def request_observability_and_api_key(request: Request, call_next):
 
 app.include_router(health_router)
 app.include_router(metrics_router)
-app.include_router(issues_router, prefix=settings.api_v1_prefix)
-app.include_router(knowledge_router, prefix=settings.api_v1_prefix)
-app.include_router(product_management_router, prefix=settings.api_v1_prefix)
+app.include_router(auth_router, prefix=settings.api_v1_prefix)
+# All business API routers require an authenticated, active workspace user.
+app.include_router(issues_router, prefix=settings.api_v1_prefix, dependencies=[Depends(get_current_user)])
+app.include_router(knowledge_router, prefix=settings.api_v1_prefix, dependencies=[Depends(get_current_user)])
+app.include_router(product_management_router, prefix=settings.api_v1_prefix, dependencies=[Depends(get_current_user)])

@@ -1,17 +1,10 @@
-from fastapi.testclient import TestClient
-
-from backend.app.main import app
-
-client = TestClient(app)
-
-
-def test_health_endpoint():
+def test_health_endpoint(client):
     response = client.get("/health")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
 
 
-def test_submit_issue_starts_requirement_gathering():
+def test_submit_issue_starts_requirement_gathering(client):
     response = client.post("/api/v1/issues", json={"description": "The collection dashboard shows incorrect numbers."})
     assert response.status_code == 201
     body = response.json()
@@ -23,7 +16,7 @@ def test_submit_issue_starts_requirement_gathering():
     assert len(body["messages"]) == 2
 
 
-def test_follow_up_message_continues_issue_conversation():
+def test_follow_up_message_continues_issue_conversation(client):
     created = client.post("/api/v1/issues", json={"description": "The collection dashboard shows incorrect numbers."})
     issue_id = created.json()["issue_id"]
     response = client.post(f"/api/v1/issues/{issue_id}/messages", json={"message": "It is the daily collections dashboard."})
@@ -34,7 +27,7 @@ def test_follow_up_message_continues_issue_conversation():
     assert body["messages"][3]["role"] == "assistant"
 
 
-def test_get_issue_returns_latest_conversation():
+def test_get_issue_returns_latest_conversation(client):
     created = client.post("/api/v1/issues", json={"description": "The collection dashboard shows incorrect numbers."})
     issue_id = created.json()["issue_id"]
     response = client.get(f"/api/v1/issues/{issue_id}")
@@ -42,7 +35,7 @@ def test_get_issue_returns_latest_conversation():
     assert response.json()["issue_id"] == issue_id
 
 
-def test_issue_list_endpoint_returns_persisted_summaries():
+def test_issue_list_endpoint_returns_persisted_summaries(client):
     created = client.post("/api/v1/issues", json={"description": "The collection dashboard shows incorrect numbers."})
     issue_id = created.json()["issue_id"]
     response = client.get("/api/v1/issues", params={"limit": 10, "offset": 0})
@@ -54,19 +47,19 @@ def test_issue_list_endpoint_returns_persisted_summaries():
     assert listed["is_complete"] is False
 
 
-def test_issue_list_endpoint_validates_pagination():
+def test_issue_list_endpoint_validates_pagination(client):
     assert client.get("/api/v1/issues", params={"limit": 0}).status_code == 422
 
 
-def test_submit_issue_rejects_short_description():
+def test_submit_issue_rejects_short_description(client):
     assert client.post("/api/v1/issues", json={"description": "Bug"}).status_code == 422
 
 
-def test_unknown_issue_returns_404():
+def test_unknown_issue_returns_404(client):
     assert client.get("/api/v1/issues/00000000-0000-0000-0000-000000000000").status_code == 404
 
 
-def test_completed_bug_requirements_route_to_investigation():
+def test_completed_bug_requirements_route_to_investigation(client):
     response = client.post("/api/v1/issues", json={"description": "The collection dashboard shows incorrect numbers."})
     issue_id = response.json()["issue_id"]
     answers = [
@@ -87,7 +80,7 @@ def test_completed_bug_requirements_route_to_investigation():
     assert any(event["event_type"] == "bug_investigation_completed" for event in body["timeline"])
 
 
-def test_ingest_and_search_knowledge_from_api():
+def test_ingest_and_search_knowledge_from_api(client):
     created = client.post("/api/v1/knowledge/documents", json={
         "title": "Collections reconciliation guide",
         "content": "Daily collection totals reconcile against the settled payments ledger.",

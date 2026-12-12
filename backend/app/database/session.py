@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from sqlalchemy import create_engine
+from sqlalchemy import inspect, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 from backend.app.core.config import settings
@@ -32,3 +33,9 @@ def init_db() -> None:
     from backend.app.database import models  # noqa: F401
 
     Base.metadata.create_all(bind=engine)
+
+    # Add the optional owner column to existing local databases.
+    issue_columns = {column["name"] for column in inspect(engine).get_columns("issues")}
+    if "created_by" not in issue_columns:
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE issues ADD COLUMN created_by VARCHAR(36)"))

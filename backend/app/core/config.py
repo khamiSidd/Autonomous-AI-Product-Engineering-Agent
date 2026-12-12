@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     embedding_model: str = ""
     knowledge_stale_days: int = 180
     api_access_token: str = ""
+    auth_secret: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",

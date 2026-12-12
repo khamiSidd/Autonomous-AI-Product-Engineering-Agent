@@ -1,5 +1,7 @@
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
+from backend.app.database.models import UserRecord
+from backend.app.security.auth import require_roles
 from backend.app.schemas.product import (
     BlockerCreate,
     BlockerUpdate,
@@ -33,7 +35,7 @@ def _raise_http_error(exc: ProductWorkflowError) -> None:
     response_model=ProductPlanResponse,
     status_code=status.HTTP_201_CREATED,
 )
-def generate_product_plan(issue_id: str, payload: ProductPlanCreate) -> dict:
+def generate_product_plan(issue_id: str, payload: ProductPlanCreate, _: UserRecord = Depends(require_roles("product_manager"))) -> dict:
     """Generate a versioned draft PRD and a linked set of engineering tickets."""
 
     try:
@@ -46,7 +48,7 @@ def generate_product_plan(issue_id: str, payload: ProductPlanCreate) -> dict:
     "/issues/{issue_id}/plans",
     response_model=list[ProductPlanResponse],
 )
-def list_product_plans(issue_id: str) -> list[dict]:
+def list_product_plans(issue_id: str, _: UserRecord = Depends(require_roles("product_manager", "engineer", "stakeholder"))) -> list[dict]:
     """List all PRD versions for an issue, newest first."""
 
     try:
@@ -56,7 +58,7 @@ def list_product_plans(issue_id: str) -> list[dict]:
 
 
 @router.post("/plans/{prd_id}/decisions", status_code=status.HTTP_201_CREATED)
-def record_stakeholder_decision(prd_id: str, payload: ProductDecisionCreate) -> dict:
+def record_stakeholder_decision(prd_id: str, payload: ProductDecisionCreate, _: UserRecord = Depends(require_roles("stakeholder"))) -> dict:
     """Record an explicit stakeholder decision; the generator cannot approve a PRD."""
 
     try:
@@ -71,7 +73,7 @@ def record_stakeholder_decision(prd_id: str, payload: ProductDecisionCreate) -> 
 
 
 @router.post("/plans/{prd_id}/conflicts", status_code=status.HTTP_201_CREATED)
-def record_requirement_conflict(prd_id: str, payload: ProductConflictCreate) -> dict:
+def record_requirement_conflict(prd_id: str, payload: ProductConflictCreate, _: UserRecord = Depends(require_roles("product_manager"))) -> dict:
     """Record a product/policy disagreement that must be resolved by a stakeholder."""
 
     try:
@@ -89,6 +91,7 @@ def record_requirement_conflict(prd_id: str, payload: ProductConflictCreate) -> 
 def resolve_requirement_conflict(
     conflict_id: str,
     payload: ProductConflictResolve,
+    _: UserRecord = Depends(require_roles("stakeholder")),
 ) -> dict:
     """Record the accountable stakeholder's explicit conflict resolution."""
 
@@ -106,6 +109,7 @@ def resolve_requirement_conflict(
 def update_engineering_ticket(
     ticket_id: str,
     payload: EngineeringTicketUpdate,
+    _: UserRecord = Depends(require_roles("engineer")),
 ) -> dict:
     """Update a ticket's explicitly supplied owner, status, or priority."""
 
@@ -119,7 +123,7 @@ def update_engineering_ticket(
 
 
 @router.post("/issues/{issue_id}/blockers", status_code=status.HTTP_201_CREATED)
-def create_blocker(issue_id: str, payload: BlockerCreate) -> dict:
+def create_blocker(issue_id: str, payload: BlockerCreate, _: UserRecord = Depends(require_roles("engineer", "product_manager"))) -> dict:
     """Record an owned blocker and mark its linked ticket blocked."""
 
     try:
@@ -129,7 +133,7 @@ def create_blocker(issue_id: str, payload: BlockerCreate) -> dict:
 
 
 @router.patch("/blockers/{blocker_id}")
-def update_blocker(blocker_id: str, payload: BlockerUpdate) -> dict:
+def update_blocker(blocker_id: str, payload: BlockerUpdate, _: UserRecord = Depends(require_roles("engineer", "product_manager"))) -> dict:
     """Resolve, cancel, or reassign an existing blocker."""
 
     try:
@@ -142,7 +146,7 @@ def update_blocker(blocker_id: str, payload: BlockerUpdate) -> dict:
 
 
 @router.post("/issues/{issue_id}/follow-ups", status_code=status.HTTP_201_CREATED)
-def create_follow_up(issue_id: str, payload: FollowUpCreate) -> dict:
+def create_follow_up(issue_id: str, payload: FollowUpCreate, _: UserRecord = Depends(require_roles("product_manager", "stakeholder"))) -> dict:
     """Create a named follow-up with an optional due date and ticket link."""
 
     try:
@@ -152,7 +156,7 @@ def create_follow_up(issue_id: str, payload: FollowUpCreate) -> dict:
 
 
 @router.post("/follow-ups/{follow_up_id}/complete")
-def complete_follow_up(follow_up_id: str) -> dict:
+def complete_follow_up(follow_up_id: str, _: UserRecord = Depends(require_roles("engineer", "product_manager", "stakeholder"))) -> dict:
     """Mark a pending follow-up complete and append an audit event."""
 
     try:
@@ -165,7 +169,7 @@ def complete_follow_up(follow_up_id: str) -> dict:
     "/issues/{issue_id}/management",
     response_model=ProductManagementSummary,
 )
-def get_product_management_summary(issue_id: str) -> dict:
+def get_product_management_summary(issue_id: str, _: UserRecord = Depends(require_roles("product_manager", "engineer", "stakeholder"))) -> dict:
     """Return PRD versions, tickets, blockers, follow-ups, and closure readiness."""
 
     try:
@@ -175,7 +179,7 @@ def get_product_management_summary(issue_id: str) -> dict:
 
 
 @router.post("/issues/{issue_id}/close")
-def close_issue(issue_id: str) -> dict:
+def close_issue(issue_id: str, _: UserRecord = Depends(require_roles("stakeholder"))) -> dict:
     """Close an issue only after approval and all delivery work is complete."""
 
     try:

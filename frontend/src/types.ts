@@ -32,4 +32,26 @@ export type IssueDetail = Issue & {
 };
 
 export type IssueListResponse = { items: Issue[]; total: number; limit: number; offset: number };
-export type ApiConfig = { baseUrl: string; apiKey: string };
+export type ApiConfig = { baseUrl: string; apiKey: string; accessToken: string };
+
+export type AuthUser = {
+  user_id: string;
+  email: string;
+  full_name: string;
+  role: "admin" | "requester" | "engineer" | "product_manager" | "stakeholder";
+  is_active: boolean;
+  created_at: string;
+};
+
+export type AuthResponse = {
+  access_token: string;
+  token_type: "bearer";
+  user: AuthUser;
+};
+
+export type WorkspaceUserCreate = {
+  email: string;
+  full_name: string;
+  password: string;
+  role: AuthUser["role"];
+};

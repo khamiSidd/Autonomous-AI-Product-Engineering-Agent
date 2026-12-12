@@ -1,6 +1,8 @@
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from backend.app.knowledge.service import knowledge_service
+from backend.app.database.models import UserRecord
+from backend.app.security.auth import require_roles
 from backend.app.schemas.knowledge import (
     KnowledgeDocumentCreate,
     KnowledgeResult,
@@ -15,7 +17,7 @@ router = APIRouter(prefix="/knowledge", tags=["knowledge"])
     response_model=KnowledgeResult,
     status_code=status.HTTP_201_CREATED,
 )
-def add_knowledge_document(payload: KnowledgeDocumentCreate) -> KnowledgeResult:
+def add_knowledge_document(payload: KnowledgeDocumentCreate, _: UserRecord = Depends(require_roles("product_manager"))) -> KnowledgeResult:
     """Ingest an organisational document with source and version metadata."""
 
     try:

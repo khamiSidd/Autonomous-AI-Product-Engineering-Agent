@@ -80,3 +80,14 @@ For an end-to-end walkthrough, demonstrate:
 5. Run the evaluation suite and show the JSON report and CI artifact.
 
 A recorded walkthrough remains a manual deliverable; the repository does not claim that a video has been recorded.
+
+
+## Role-based access control
+
+Issue, product-management, and knowledge APIs require a valid bearer session. The server loads the active user and current role from the database on each request. Requesters are restricted to issues they created. Role changes and account suspension therefore take effect without waiting for the bearer token to expire.
+
+The workspace demo includes requester, engineer, product manager, stakeholder, and admin roles. A one-time `POST /api/v1/auth/bootstrap` endpoint creates the first admin; it closes permanently after the workspace is claimed. Admins create subsequent accounts and assign roles. Administrative user creation and role/status changes are recorded in the `access_audit` table.
+
+Set `APP_AUTH_SECRET` to at least 32 random characters for stable sessions across restarts. If it is empty, a process-local random key is used for local development and users must sign in again after a backend restart.
+
+This is an assignment-scale local authentication implementation, not a complete enterprise identity platform. Before production use, add HTTPS, managed secrets, password reset, email verification, MFA/SSO as required, refresh-token/session revocation, rate limiting, and security review of the role matrix.

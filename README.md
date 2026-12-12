@@ -4,7 +4,7 @@ An AI-native platform that turns natural-language business and operations reques
 
 ## Current milestone
 
-**Milestone 6 — Evaluation and delivery**
+**Milestone 8 — Workspace authentication and role-based access control**
 
 The backend currently supports:
 - Conversational requirement gathering and five-category issue classification.
@@ -18,7 +18,8 @@ The backend currently supports:
 - Follow-up assignments and completion.
 - Closure checks for approved PRDs, completed tickets, resolved conflicts, blockers, and follow-ups.
 - Five executable assignment evaluation scenarios with measurable mock-mode scores.
-- Request IDs, structured request logs, Prometheus-compatible HTTP metrics, and an optional shared API-key boundary.
+- Individual workspace accounts, signed bearer sessions, five roles, server-side route permissions, requester issue ownership, and audited user/role changes.
+- Request IDs, structured request logs, Prometheus-compatible HTTP metrics, and an optional additional shared API-key boundary.
 
 See [requirement gathering](docs/REQUIREMENT_GATHERING.md), [classification](docs/CLASSIFICATION.md), [persistence and knowledge](docs/PERSISTENCE_AND_KNOWLEDGE.md), [bug investigation](docs/BUG_INVESTIGATION.md), [product management](docs/PRODUCT_MANAGEMENT.md), [evaluation and operations](docs/EVALUATION_AND_OPERATIONS.md), and the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
 
@@ -75,11 +76,25 @@ uvicorn backend.app.main:app --reload
 
 API documentation: `http://127.0.0.1:8000/docs`.
 
+### First workspace setup and sign-in
+
+Start both servers as shown below, then open the frontend. On a fresh database, Orbit displays a one-time setup form for creating the first workspace administrator. The bootstrap endpoint closes after the first account is created.
+
+The administrator can then open Settings to create accounts and assign roles. Passwords must contain at least 12 characters. Sessions use short-lived signed bearer tokens; the user's current role and active status are read from the database on each request.
+
+| Role | Main permissions |
+|---|---|
+| Requester | Submit issues and read/reply only to their own issues; search knowledge |
+| Engineer | Read workspace issues, update engineering tickets, manage engineering blockers |
+| Product manager | Generate PRDs, create requirement conflicts, manage blockers/follow-ups, ingest knowledge |
+| Stakeholder | Make PRD decisions, resolve conflicts, manage follow-ups, close completed issues |
+| Admin | All application permissions and workspace user administration |
+
 ### Optional API access key
 
 Set `APP_API_ACCESS_TOKEN` to a long random secret in `.env`. When configured, all `/api/v1/*` endpoints require an `X-API-Key` header. `/health`, `/metrics`, and the OpenAPI documentation remain public.
 
-This is a single shared-key gate, not user authentication or role-based access control. Do not expose the service publicly as a multi-user application without adding identity and authorisation.
+This is an additional shared-key gate. User identity and role permissions are enforced separately through bearer authentication on business endpoints.
 
 ## Model and embedding configuration
 
@@ -112,6 +127,12 @@ Open `http://localhost:5173`. The frontend connects to `http://localhost:8000` b
 | Method | Endpoint | Purpose |
 |---|---|---|
 | GET | `/health` | Health check |
+| GET | `/api/v1/auth/bootstrap-status` | Check for first-admin setup |
+| POST | `/api/v1/auth/bootstrap` | One-time initial admin creation |
+| POST | `/api/v1/auth/login` | Sign in |
+| GET | `/api/v1/auth/me` | Current identity and role |
+| GET/POST | `/api/v1/auth/users` | Admin-only user listing and creation |
+| PATCH | `/api/v1/auth/users/{user_id}` | Admin-only role/status update |
 | GET | `/metrics` | Prometheus-compatible in-process request metrics |
 | POST | `/api/v1/issues` | Create an issue and start requirement gathering |
 | GET | `/api/v1/issues/{issue_id}` | Read persisted issue and conversation |
@@ -162,7 +183,8 @@ Every HTTP request receives an `X-Request-ID` response header and produces a str
 - Mock requirement, classification, bug-fix, and product-planning agents are deterministic demonstrations. Configure a real LLM provider for model-generated reasoning.
 - Evaluation metrics are repeatable assignment regression checks; they do not measure real-provider quality statistically.
 - Product ownership names are supplied explicitly; the system does not infer real staff or create assignments in external project trackers.
-- The optional API key is a shared-token gate only. Per-user identity, roles, and stakeholder authorisation are not implemented.
+- Authentication is a local workspace-account implementation using PBKDF2 password hashing and signed bearer sessions. Set APP_AUTH_SECRET (32+ characters) for stable sessions across restarts; without it, the development server uses a process-local random key and requires sign-in again after a restart.
+- This prototype does not yet include email verification, password reset, MFA, SSO, refresh-token rotation, or enterprise account recovery.
 - Conflicts discovered by retrieval or entered by users require human resolution. The prototype's retrieval conflict signal is limited and should not be treated as a complete policy contradiction detector.
 - Bug investigation is restricted to one seeded collection-summary defect and one allowlisted file. Its workspace is filesystem/process-level isolation, not a hardened container boundary.
 - Mock embeddings use feature hashing, not semantic embeddings. Similarity ranking currently loads active vectors into Python; use pgvector before scaling.

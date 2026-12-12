@@ -14,7 +14,7 @@ def _enrich_with_knowledge(state: dict) -> dict:
     return {**state, "knowledge_context": knowledge_context, "similar_issues": similar_issues}
 
 
-def _persist_state(state: dict) -> None:
+def _persist_state(state: dict, *, created_by: str | None = None) -> None:
     """Persist the latest graph snapshot and append new messages/events."""
     init_db()
     issue_id = state["issue_id"]
@@ -26,7 +26,7 @@ def _persist_state(state: dict) -> None:
         if record is None:
             record = IssueRecord(
                 issue_id=issue_id, description=state["description"], status=state["status"],
-                created_at=created_at, updated_at=now, state_snapshot=state,
+                created_at=created_at, updated_at=now, state_snapshot=state, created_by=created_by,
             )
             session.add(record)
             session.flush()
@@ -57,7 +57,7 @@ def _persist_state(state: dict) -> None:
     knowledge_service.upsert_issue(state)
 
 
-def create_issue(description: str) -> dict:
+def create_issue(description: str, *, created_by: str | None = None) -> dict:
     """Create an issue, retrieve relevant knowledge, and start its workflow."""
     now = datetime.now(timezone.utc).isoformat()
     issue_id = str(uuid4())
@@ -70,25 +70,32 @@ def create_issue(description: str) -> dict:
         "similar_issues": [], "knowledge_context": [], "classification": None, "investigation_report": None,
     }
     result = issue_graph.invoke(_enrich_with_knowledge(initial_state))
-    _persist_state(result)
+    _persist_state(result, created_by=created_by)
     return result
 
 
-def get_issue(issue_id: str) -> dict | None:
+def get_issue(issue_id: str, *, created_by: str | None = None) -> dict | None:
     """Read the latest durable issue snapshot from the database."""
     init_db()
     with SessionLocal() as session:
         record = session.get(IssueRecord, issue_id)
-        return record.state_snapshot if record is not None else None
+        if record is None or (created_by is not None and record.created_by != created_by):
+            return None
+        return record.state_snapshot
 
 
-def list_issues(*, limit: int = 50, offset: int = 0) -> dict:
+def list_issues(*, limit: int = 50, offset: int = 0, created_by: str | None = None) -> dict:
     """Return a paginated issue summary, newest-updated first."""
     init_db()
     with SessionLocal() as session:
-        total = session.scalar(select(func.count()).select_from(IssueRecord)) or 0
+        query = select(IssueRecord)
+        count_query = select(func.count()).select_from(IssueRecord)
+        if created_by is not None:
+            query = query.where(IssueRecord.created_by == created_by)
+            count_query = count_query.where(IssueRecord.created_by == created_by)
+        total = session.scalar(count_query) or 0
         records = session.scalars(
-            select(IssueRecord).order_by(IssueRecord.updated_at.desc()).offset(offset).limit(limit)
+            query.order_by(IssueRecord.updated_at.desc()).offset(offset).limit(limit)
         ).all()
         items = []
         for record in records:
@@ -111,9 +118,9 @@ def list_issues(*, limit: int = 50, offset: int = 0) -> dict:
     return {"items": items, "total": int(total), "limit": limit, "offset": offset}
 
 
-def add_issue_message(issue_id: str, message: str) -> dict | None:
+def add_issue_message(issue_id: str, message: str, *, created_by: str | None = None) -> dict | None:
     """Append a user message and resume from the persisted issue snapshot."""
-    state = get_issue(issue_id)
+    state = get_issue(issue_id, created_by=created_by)
     if state is None:
         return None
     updated_state = {
