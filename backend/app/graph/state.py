@@ -19,4 +19,5 @@ class IssueState(TypedDict, total=False):
     analysis_summary: str
     analysis_confidence: float
     similar_issues: list[dict]
+    knowledge_context: list[dict]
     classification: dict | None

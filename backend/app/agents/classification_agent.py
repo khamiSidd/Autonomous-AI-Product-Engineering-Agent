@@ -17,63 +17,30 @@ class IssueClassifier(Protocol):
         requirements: dict,
         messages: list[dict[str, str]],
         similar_issues: list[dict],
+        knowledge_context: list[dict] | None = None,
     ) -> IssueClassification:
         ...
 
 
 class DemoIssueClassifier:
-    """Conservative deterministic classifier for local development and tests.
-
-    Duplicate detection is only performed when an existing-issue candidate is
-    supplied. The production retrieval layer will populate those candidates.
-    """
+    """Conservative deterministic classifier for local development and tests."""
 
     BUG_HINTS = (
-        "incorrect",
-        "wrong number",
-        "not working",
-        "does not work",
-        "doesn't work",
-        "not allowing",
-        "fails",
-        "failure",
-        "error",
-        "crash",
-        "stuck",
-        "very slow",
-        "stopped working",
-        "not receiving",
-        "not delivered",
+        "incorrect", "wrong number", "not working", "does not work", "doesn't work",
+        "not allowing", "fails", "failure", "error", "crash", "stuck", "very slow",
+        "stopped working", "not receiving", "not delivered",
     )
     CONFIG_HINTS = (
-        "after 7 pm",
-        "after 7pm",
-        "outside business hours",
-        "permission",
-        "configured",
-        "configuration",
-        "policy",
-        "restricted",
-        "allowed hours",
-        "access rule",
-        "calling hours",
+        "after 7 pm", "after 7pm", "outside business hours", "permission",
+        "configured", "configuration", "policy", "restricted", "allowed hours",
+        "access rule", "calling hours",
     )
     FEATURE_HINTS = (
-        "new feature",
-        "add an option",
-        "need an option",
-        "download reports",
-        "introduce",
-        "we need ai to",
-        "build a feature",
-        "enable users to",
+        "new feature", "add an option", "need an option", "download reports",
+        "introduce", "we need ai to", "build a feature", "enable users to",
     )
     ENHANCEMENT_HINTS = (
-        "improve",
-        "enhance",
-        "make it faster",
-        "optimize",
-        "streamline",
+        "improve", "enhance", "make it faster", "optimize", "streamline",
         "upgrade the existing",
     )
 
@@ -88,15 +55,11 @@ class DemoIssueClassifier:
         requirements: dict,
         messages: list[dict[str, str]],
         similar_issues: list[dict],
+        knowledge_context: list[dict] | None = None,
     ) -> IssueClassification:
         normalised_request = self._normalise(description)
-
-        # Do not call something a duplicate merely because it shares a broad
-        # topic. The prototype only accepts an exact normalised match.
         for candidate in similar_issues:
-            candidate_description = self._normalise(
-                str(candidate.get("description", ""))
-            )
+            candidate_description = self._normalise(str(candidate.get("description", "")))
             candidate_id = candidate.get("issue_id")
             if (
                 candidate_id
@@ -109,9 +72,7 @@ class DemoIssueClassifier:
                         "The request matches the description of an existing issue. "
                         "It is linked as a duplicate rather than treated as a new request."
                     ),
-                    evidence=[
-                        f"Exact normalised description match with issue {candidate_id}."
-                    ],
+                    evidence=[f"Exact normalised description match with issue {candidate_id}."],
                     confidence=0.99,
                     needs_human_review=True,
                     duplicate_of=str(candidate_id),
@@ -145,7 +106,6 @@ class DemoIssueClassifier:
                 confidence=0.55,
                 needs_human_review=True,
             )
-
         if any(hint in context for hint in self.BUG_HINTS):
             return IssueClassification(
                 category="bug",
@@ -156,7 +116,6 @@ class DemoIssueClassifier:
                 evidence=["The request describes incorrect, failing, unavailable, or degraded behaviour."],
                 confidence=0.82,
             )
-
         if any(hint in context for hint in self.FEATURE_HINTS):
             return IssueClassification(
                 category="new_feature",
@@ -164,7 +123,6 @@ class DemoIssueClassifier:
                 evidence=["The request contains an explicit request to introduce a capability."],
                 confidence=0.78,
             )
-
         if any(hint in context for hint in self.ENHANCEMENT_HINTS):
             return IssueClassification(
                 category="enhancement",
@@ -189,11 +147,7 @@ class LLMIssueClassifier:
     """Provider-neutral structured classification using a LangChain chat model."""
 
     def __init__(self, *, provider: str, model_name: str) -> None:
-        model = init_chat_model(
-            model_name,
-            model_provider=provider,
-            temperature=0,
-        )
+        model = init_chat_model(model_name, model_provider=provider, temperature=0)
         self.structured_model = model.with_structured_output(IssueClassification)
 
     def classify(
@@ -203,6 +157,7 @@ class LLMIssueClassifier:
         requirements: dict,
         messages: list[dict[str, str]],
         similar_issues: list[dict],
+        knowledge_context: list[dict] | None = None,
     ) -> IssueClassification:
         prompt = f"""
 You are the classification agent in an AI product and engineering platform.
@@ -211,17 +166,18 @@ Choose exactly one category:
 - bug: an existing capability is malfunctioning or behaving contrary to its intended behaviour.
 - new_feature: a capability does not currently exist and is being requested.
 - enhancement: an existing capability should be improved, extended, or made more efficient.
-- configuration_operational: the outcome may be explained by settings, permissions, a business rule, policy, schedule, or operational setup.
-- duplicate: the same underlying request is already represented by a supplied existing issue candidate.
+- configuration_operational: settings, permissions, policy, schedule, or operational setup may explain the behaviour.
+- duplicate: a supplied existing issue candidate represents the same underlying request.
 
 Rules:
-- Use the full conversation and the structured requirement profile.
+- Use the full conversation and structured requirement profile.
 - Cite concrete signals from the request in evidence.
-- Do not infer a compliance policy or configuration merely because a user mentions a time restriction. Treat that as a reason to verify the applicable rule and set needs_human_review=true.
-- Do not label an item as duplicate unless one of the supplied candidates represents the same underlying issue. Topic similarity alone is insufficient.
+- A time restriction is a reason to verify policy, not proof that policy exists.
+- Topic similarity alone is insufficient for duplicate classification.
 - For duplicate, set duplicate_of to the exact candidate issue_id.
-- If evidence is ambiguous, choose the best provisional category, lower confidence, and set needs_human_review=true.
-- Do not invent root causes or claim that an issue has been investigated.
+- Retrieved documents may be stale or conflicting. Prefer newer active source material where appropriate, but do not silently resolve material contradictions.
+- If evidence is ambiguous, lower confidence and set needs_human_review=true.
+- Do not invent root causes or claim an issue has been investigated.
 - Confidence is a subjective ranking signal, not a calibrated probability.
 
 Initial request:
@@ -233,8 +189,11 @@ Structured requirements:
 Conversation:
 {json.dumps(messages, ensure_ascii=False)}
 
-Existing issue candidates:
+Similar existing issues:
 {json.dumps(similar_issues, ensure_ascii=False)}
+
+Retrieved organisational knowledge:
+{json.dumps(knowledge_context or [], ensure_ascii=False)}
 """
         result = self.structured_model.invoke(prompt)
         if isinstance(result, IssueClassification):
@@ -244,31 +203,20 @@ Existing issue candidates:
 
 def build_issue_classifier(settings) -> IssueClassifier:
     provider = settings.llm_provider.strip().lower()
-
     if provider == "mock":
         return DemoIssueClassifier()
-
     if provider not in {"google_genai", "openai"}:
         raise ValueError(
             f"Unsupported APP_LLM_PROVIDER '{provider}'. "
             "Use 'mock', 'google_genai', or 'openai'."
         )
-
     if not settings.llm_model.strip():
         raise ValueError("APP_LLM_MODEL must be set when using a real LLM provider.")
 
     try:
-        return LLMIssueClassifier(
-            provider=provider,
-            model_name=settings.llm_model.strip(),
-        )
+        return LLMIssueClassifier(provider=provider, model_name=settings.llm_model.strip())
     except ImportError as exc:
-        package = (
-            "requirements-gemini.txt"
-            if provider == "google_genai"
-            else "requirements-openai.txt"
-        )
+        package = "requirements-gemini.txt" if provider == "google_genai" else "requirements-openai.txt"
         raise RuntimeError(
-            f"The {provider} integration is not installed. "
-            f"Install it with: pip install -r {package}"
+            f"The {provider} integration is not installed. Install it with: pip install -r {package}"
         ) from exc

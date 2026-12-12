@@ -12,7 +12,7 @@
 
 - [x] Add a structured requirement profile
 - [x] Add a continuing conversation per issue
-- [x] Preserve conversation state between API requests using a LangGraph checkpoint
+- [x] Preserve conversation state between API requests
 - [x] Add contextual follow-up question generation
 - [x] Add provider-neutral structured LLM integration
 - [x] Add tests for issue creation, follow-up messages, retrieval, and invalid input
@@ -26,14 +26,18 @@
 - [x] Require an existing issue reference before classifying a request as duplicate
 - [x] Add deterministic demo and structured LLM classifier implementations
 - [x] Add category and end-to-end routing tests
-- [ ] Connect duplicate candidate retrieval to historical issues
 
 ## Milestone 3 — Persistence and knowledge
 
-- [ ] Persist issues, conversations, state snapshots, and decision events in a database
-- [ ] Add retrieval for historical issues and product documentation
-- [ ] Track source, timestamp, and freshness for retrieved knowledge
-- [ ] Support evidence-based reclassification when new information arrives
+- [x] Persist issue snapshots, conversations, and decision events in SQL
+- [x] Resume conversations from database state after application restarts
+- [x] Add source-aware knowledge document ingestion
+- [x] Add embedding-based retrieval and supply retrieved context to LLM prompts
+- [x] Retrieve historical issue candidates for duplicate classification
+- [x] Track source timestamps, versions, supersession, staleness, and possible conflicts
+- [x] Add PostgreSQL-backed CI and knowledge/persistence tests
+- [ ] Replace prototype schema creation with managed Alembic migrations
+- [ ] Move similarity ranking into pgvector before scaling the knowledge corpus
 
 ## Milestone 4 — Bug investigation sandbox
 

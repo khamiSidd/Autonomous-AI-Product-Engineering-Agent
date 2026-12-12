@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.app.schemas.classification import IssueClassification
+from backend.app.schemas.knowledge import KnowledgeResult
 from backend.app.schemas.requirement import RequirementProfile
 
 
@@ -48,4 +49,5 @@ class IssueResponse(BaseModel):
     analysis_summary: str
     analysis_confidence: float
     classification: IssueClassification | None = None
+    knowledge_context: list[KnowledgeResult] = Field(default_factory=list)
     timeline: list[IssueEvent]

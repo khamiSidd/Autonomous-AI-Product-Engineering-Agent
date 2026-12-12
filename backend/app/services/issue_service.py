@@ -1,18 +1,106 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 
+from sqlalchemy import func, select
+
+from backend.app.database.models import (
+    IssueEventRecord,
+    IssueMessageRecord,
+    IssueRecord,
+)
+from backend.app.database.session import SessionLocal, init_db
 from backend.app.graph.workflow import issue_graph
+from backend.app.knowledge.service import knowledge_service
 
 
-def _thread_config(issue_id: str) -> dict:
-    return {"configurable": {"thread_id": issue_id}}
+def _enrich_with_knowledge(state: dict) -> dict:
+    knowledge_context, similar_issues = knowledge_service.retrieve_issue_context(state)
+    return {
+        **state,
+        "knowledge_context": knowledge_context,
+        "similar_issues": similar_issues,
+    }
+
+
+def _persist_state(state: dict) -> None:
+    """Persist the latest graph snapshot and append new messages/events."""
+
+    init_db()
+    issue_id = state["issue_id"]
+    now = datetime.now(timezone.utc)
+    created_at = datetime.fromisoformat(state["created_at"])
+
+    with SessionLocal() as session:
+        record = session.get(IssueRecord, issue_id)
+        if record is None:
+            record = IssueRecord(
+                issue_id=issue_id,
+                description=state["description"],
+                status=state["status"],
+                created_at=created_at,
+                updated_at=now,
+                state_snapshot=state,
+            )
+            session.add(record)
+            session.flush()
+            existing_message_count = 0
+            existing_event_count = 0
+        else:
+            existing_message_count = session.scalar(
+                select(func.count(IssueMessageRecord.id)).where(
+                    IssueMessageRecord.issue_id == issue_id
+                )
+            ) or 0
+            existing_event_count = session.scalar(
+                select(func.count(IssueEventRecord.id)).where(
+                    IssueEventRecord.issue_id == issue_id
+                )
+            ) or 0
+            record.description = state["description"]
+            record.status = state["status"]
+            record.updated_at = now
+            record.state_snapshot = state
+
+        for sequence, item in enumerate(
+            state.get("messages", [])[existing_message_count:],
+            start=existing_message_count,
+        ):
+            session.add(
+                IssueMessageRecord(
+                    issue_id=issue_id,
+                    sequence=sequence,
+                    role=item["role"],
+                    content=item["content"],
+                    created_at=now,
+                )
+            )
+
+        for sequence, item in enumerate(
+            state.get("timeline", [])[existing_event_count:],
+            start=existing_event_count,
+        ):
+            timestamp = datetime.fromisoformat(item["timestamp"])
+            session.add(
+                IssueEventRecord(
+                    issue_id=issue_id,
+                    sequence=sequence,
+                    event_type=item["event_type"],
+                    timestamp=timestamp,
+                    message=item["message"],
+                )
+            )
+
+        session.commit()
+
+    # Store the latest issue snapshot as a retrievable knowledge source.
+    knowledge_service.upsert_issue(state)
 
 
 def create_issue(description: str) -> dict:
-    """Create an issue and start its requirement-gathering conversation."""
+    """Create an issue, retrieve relevant knowledge, and start its workflow."""
 
-    issue_id = str(uuid4())
     now = datetime.now(timezone.utc).isoformat()
+    issue_id = str(uuid4())
     initial_state = {
         "issue_id": issue_id,
         "description": description,
@@ -34,25 +122,41 @@ def create_issue(description: str) -> dict:
         "analysis_summary": "",
         "analysis_confidence": 0.0,
         "similar_issues": [],
+        "knowledge_context": [],
         "classification": None,
     }
-    return issue_graph.invoke(initial_state, config=_thread_config(issue_id))
+    enriched_state = _enrich_with_knowledge(initial_state)
+    result = issue_graph.invoke(enriched_state)
+    _persist_state(result)
+    return result
 
 
 def get_issue(issue_id: str) -> dict | None:
-    """Read the latest checkpoint for an issue conversation."""
+    """Read the latest durable issue snapshot from the database."""
 
-    snapshot = issue_graph.get_state(_thread_config(issue_id))
-    return snapshot.values or None
+    init_db()
+    with SessionLocal() as session:
+        record = session.get(IssueRecord, issue_id)
+        if record is None:
+            return None
+        return record.state_snapshot
 
 
 def add_issue_message(issue_id: str, message: str) -> dict | None:
-    """Append a user message and continue the same LangGraph thread."""
+    """Append a user message and resume from the persisted issue snapshot."""
 
-    if get_issue(issue_id) is None:
+    state = get_issue(issue_id)
+    if state is None:
         return None
 
-    return issue_graph.invoke(
-        {"messages": [{"role": "user", "content": message}]},
-        config=_thread_config(issue_id),
-    )
+    updated_state = {
+        **state,
+        "messages": [
+            *state.get("messages", []),
+            {"role": "user", "content": message},
+        ],
+    }
+    enriched_state = _enrich_with_knowledge(updated_state)
+    result = issue_graph.invoke(enriched_state)
+    _persist_state(result)
+    return result

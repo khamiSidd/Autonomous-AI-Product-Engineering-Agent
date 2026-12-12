@@ -14,29 +14,24 @@ def build_requirement_node(analyzer: RequirementAnalyzer):
             messages=state.get("messages", []),
             current_profile=state.get("requirements", {}),
             last_question_field=state.get("next_question_field"),
+            knowledge_context=state.get("knowledge_context", []),
         )
-
         now = datetime.now(timezone.utc).isoformat()
         complete = analysis.is_complete
         status = "requirements_complete" if complete else "collecting_requirements"
-
-        assistant_messages = []
-        if analysis.next_question:
-            assistant_messages.append(
-                {"role": "assistant", "content": analysis.next_question}
-            )
-
-        event_message = (
-            "Requirement gathering completed."
-            if complete
-            else "A contextual follow-up question was generated."
+        assistant_messages = (
+            [{"role": "assistant", "content": analysis.next_question}]
+            if analysis.next_question else []
         )
         event = {
             "event_type": "requirements_updated",
             "timestamp": now,
-            "message": event_message,
+            "message": (
+                "Requirement gathering completed."
+                if complete
+                else "A contextual follow-up question was generated."
+            ),
         }
-
         return {
             "requirements": analysis.profile.model_dump(),
             "missing_information": analysis.missing_information,
@@ -65,8 +60,8 @@ def build_classification_node(classifier: IssueClassifier):
             requirements=state.get("requirements", {}),
             messages=state.get("messages", []),
             similar_issues=state.get("similar_issues", []),
+            knowledge_context=state.get("knowledge_context", []),
         )
-
         now = datetime.now(timezone.utc).isoformat()
         status = (
             "classification_needs_review"
@@ -82,7 +77,6 @@ def build_classification_node(classifier: IssueClassifier):
                 else f"Issue classified as '{result.category}'."
             ),
         }
-
         return {
             "classification": result.model_dump(),
             "status": status,

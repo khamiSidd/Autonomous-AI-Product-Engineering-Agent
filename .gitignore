@@ -17,6 +17,10 @@ env/
 .env.*
 !.env.example
 
+# Local databases and data
+*.db
+data/
+
 # Editors / OS
 .DS_Store
 .idea/

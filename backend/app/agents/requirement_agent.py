@@ -16,6 +16,7 @@ class RequirementAnalyzer(Protocol):
         messages: list[dict[str, str]],
         current_profile: dict,
         last_question_field: str | None,
+        knowledge_context: list[dict] | None = None,
     ) -> RequirementAnalysis:
         ...
 
@@ -24,7 +25,6 @@ class DemoRequirementAnalyzer:
     """Deterministic local analyzer used for tests and API-key-free demos.
 
     This is a development fallback, not the final autonomous reasoning layer.
-    Select a real provider through APP_LLM_PROVIDER to enable LLM analysis.
     """
 
     BUG_FIELDS = (
@@ -51,15 +51,9 @@ class DemoRequirementAnalyzer:
         "time_context": "When did this start, and can you reproduce it consistently?",
         "constraints": "Are there any business rules, permissions, or technical constraints we must respect?",
     }
-
     FEATURE_HINTS = (
-        "we need",
-        "we want",
-        "please add",
-        "new feature",
-        "build an option",
-        "introduce",
-        "enable users to",
+        "we need", "we want", "please add", "new feature",
+        "build an option", "introduce", "enable users to",
     )
 
     def analyze(
@@ -69,6 +63,7 @@ class DemoRequirementAnalyzer:
         messages: list[dict[str, str]],
         current_profile: dict,
         last_question_field: str | None,
+        knowledge_context: list[dict] | None = None,
     ) -> RequirementAnalysis:
         profile = RequirementProfile.model_validate(current_profile or {}).model_dump()
         latest_user_message = next(
@@ -80,8 +75,8 @@ class DemoRequirementAnalyzer:
             "",
         )
 
-        # In demo mode, a reply is associated with the field requested in the
-        # previous turn. The LLM mode instead extracts all supported facts.
+        # The mock maps a reply to the last requested field. Real LLM mode
+        # extracts all supported facts from the full conversation.
         if last_question_field and latest_user_message:
             if last_question_field in {"constraints", "evidence"}:
                 profile[last_question_field] = [
@@ -122,11 +117,7 @@ class LLMRequirementAnalyzer:
     """Structured-output requirement analysis through a LangChain chat model."""
 
     def __init__(self, *, provider: str, model_name: str) -> None:
-        model = init_chat_model(
-            model_name,
-            model_provider=provider,
-            temperature=0,
-        )
+        model = init_chat_model(model_name, model_provider=provider, temperature=0)
         self.structured_model = model.with_structured_output(RequirementAnalysis)
 
     def analyze(
@@ -136,27 +127,28 @@ class LLMRequirementAnalyzer:
         messages: list[dict[str, str]],
         current_profile: dict,
         last_question_field: str | None,
+        knowledge_context: list[dict] | None = None,
     ) -> RequirementAnalysis:
         prompt = f"""
 You are the requirement-gathering agent in an AI product and engineering platform.
 
-Your task is to understand the request, not to classify it or propose an implementation yet.
-Read the complete conversation and the facts already captured.
+Understand the request. Do not classify it or propose implementation yet.
+Read the complete conversation, structured facts, and retrieved organisational knowledge.
 
 Rules:
 - Preserve only facts explicitly supported by the user's messages.
 - Do not invent the affected module, expected result, business impact, or technical cause.
-- Extract every relevant fact the user has already supplied; do not only fill the field asked about previously.
+- Extract every relevant fact the user has already supplied.
 - Ask exactly one concise, contextual follow-up question when important ambiguity remains.
-- Do not ask for information already present in the conversation.
-- Do not apply a rigid questionnaire. Choose the next question based on the request and what is still unclear.
-- For a reported malfunction, clarify affected area, current behaviour, expected behaviour, impact, and timing as relevant.
+- Do not ask for information already present.
+- Choose the next question based on the request, not a fixed questionnaire.
+- For a malfunction, clarify affected area, current behaviour, expected behaviour, impact, and timing as relevant.
 - For a proposed capability, clarify the underlying outcome, target users, business value, and constraints as relevant.
-- Treat these fields as guidance, not mandatory fields for every request.
-- Mark complete only when there is enough context for a downstream agent to decide the appropriate next action.
-- If the user has not supplied a fact, keep its profile field null or empty.
-- next_question_field should be the profile field most directly answered by next_question, or null if no question is needed.
-- missing_information should contain concise field names, not prose.
+- Mark complete only when enough context exists for downstream classification.
+- Knowledge may be stale or conflicting. Never silently override the requester's current statements with retrieved material.
+- Use retrieved knowledge as context, not as unquestionable truth. Surface material conflicts in your summary or next question.
+- Use source titles and IDs when referring to retrieved facts.
+- Keep unknown profile fields null or empty.
 
 Initial request:
 {description}
@@ -164,8 +156,11 @@ Initial request:
 Existing structured facts:
 {json.dumps(current_profile, ensure_ascii=False)}
 
-Conversation in chronological order:
+Conversation:
 {json.dumps(messages, ensure_ascii=False)}
+
+Retrieved organisational knowledge:
+{json.dumps(knowledge_context or [], ensure_ascii=False)}
 """
         result = self.structured_model.invoke(prompt)
         if isinstance(result, RequirementAnalysis):
@@ -175,32 +170,21 @@ Conversation in chronological order:
 
 def build_requirement_analyzer(settings) -> RequirementAnalyzer:
     provider = settings.llm_provider.strip().lower()
-
     if provider == "mock":
         return DemoRequirementAnalyzer()
 
-    supported_providers = {"google_genai", "openai"}
-    if provider not in supported_providers:
+    if provider not in {"google_genai", "openai"}:
         raise ValueError(
             f"Unsupported APP_LLM_PROVIDER '{provider}'. "
             "Use 'mock', 'google_genai', or 'openai'."
         )
-
     if not settings.llm_model.strip():
         raise ValueError("APP_LLM_MODEL must be set when using a real LLM provider.")
 
     try:
-        return LLMRequirementAnalyzer(
-            provider=provider,
-            model_name=settings.llm_model.strip(),
-        )
+        return LLMRequirementAnalyzer(provider=provider, model_name=settings.llm_model.strip())
     except ImportError as exc:
-        package = (
-            "requirements-gemini.txt"
-            if provider == "google_genai"
-            else "requirements-openai.txt"
-        )
+        package = "requirements-gemini.txt" if provider == "google_genai" else "requirements-openai.txt"
         raise RuntimeError(
-            f"The {provider} integration is not installed. "
-            f"Install it with: pip install -r {package}"
+            f"The {provider} integration is not installed. Install it with: pip install -r {package}"
         ) from exc
