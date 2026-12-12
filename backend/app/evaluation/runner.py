@@ -3,6 +3,7 @@ import json
 import sys
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Callable
 
 from fastapi.testclient import TestClient
@@ -12,6 +13,7 @@ from backend.app.agents.bug_investigation_agent import (
     FixProposal,
 )
 from backend.app.main import app
+from backend.app.security.auth import get_current_user
 from backend.app.tools.collection_sandbox import CollectionSandboxTools
 
 
@@ -383,31 +385,45 @@ def run_evaluation_suite() -> dict:
     """Run the five assignment scenarios and calculate transparent aggregate metrics."""
 
     results = []
-    with TestClient(app) as client:
-        scenarios: list[tuple[str, Callable[[], dict]]] = [
+    # The assignment evaluation suite exercises workflow behavior, not login.
+    # Supply a synthetic admin identity through FastAPI's test-only dependency
+    # override so the production endpoint authorization remains enabled.
+    previous_override = app.dependency_overrides.get(get_current_user)
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        user_id="evaluation-admin",
+        role="admin",
+    )
+    try:
+        with TestClient(app) as client:
+            scenarios: list[tuple[str, Callable[[], dict]]] = [
             ("ambiguous_bug", lambda: _scenario_ambiguous_bug(client)),
             ("ambiguous_requirement", lambda: _scenario_ambiguous_requirement(client)),
             ("incorrect_initial_classification", lambda: _scenario_reclassification(client)),
             ("conflicting_knowledge", lambda: _scenario_conflicting_knowledge(client)),
             ("failed_autonomous_fix_recovery", _scenario_failed_fix_recovery),
         ]
-        for scenario_id, scenario in scenarios:
-            try:
-                results.append(scenario())
-            except Exception as exc:
-                results.append({
-                    "scenario_id": scenario_id,
-                    "description": "Scenario raised an unexpected exception.",
-                    "passed": False,
-                    "expected_category": None,
-                    "actual_category": None,
-                    "requirement_completeness": None,
-                    "tool_calls_attempted": 0,
-                    "tool_calls_succeeded": 0,
-                    "recovery_attempted": False,
-                    "recovery_succeeded": False,
-                    "details": {"error": f"{type(exc).__name__}: {exc}"},
-                })
+            for scenario_id, scenario in scenarios:
+                try:
+                    results.append(scenario())
+                except Exception as exc:
+                    results.append({
+                        "scenario_id": scenario_id,
+                        "description": "Scenario raised an unexpected exception.",
+                        "passed": False,
+                        "expected_category": None,
+                        "actual_category": None,
+                        "requirement_completeness": None,
+                        "tool_calls_attempted": 0,
+                        "tool_calls_succeeded": 0,
+                        "recovery_attempted": False,
+                        "recovery_succeeded": False,
+                        "details": {"error": f"{type(exc).__name__}: {exc}"},
+                    })
+    finally:
+        if previous_override is None:
+            app.dependency_overrides.pop(get_current_user, None)
+        else:
+            app.dependency_overrides[get_current_user] = previous_override
 
     classified = [
         item for item in results if item.get("expected_category") is not None

@@ -622,7 +622,7 @@ function App() {
         <nav className="side-nav">
           <button className={view === "overview" ? "active" : ""} onClick={() => setView("overview")}><LayoutDashboard size={17} /> Overview</button>
           <button className={view === "issues" ? "active" : ""} onClick={() => { setView("issues"); setSelectedIssueId(null); setDetail(null); }}><CircleDot size={17} /> Issues <span className="nav-count">{totalIssues}</span></button>
-          {currentUser.role !== "requester" && <button className={view === "product" ? "active" : ""} onClick={() => setView("product")}><GitPullRequestArrow size={17} /> Product planning</button>}
+          {currentUser.role !== "requester" && <button className={view === "product" ? "active" : ""} onClick={() => setView("product")}><GitPullRequestArrow size={17} /> Product planning</button>
           <button className={view === "knowledge" ? "active" : ""} onClick={() => setView("knowledge")}><BookOpen size={17} /> Knowledge base</button>
         </nav>
         <div className="sidebar-bottom">
