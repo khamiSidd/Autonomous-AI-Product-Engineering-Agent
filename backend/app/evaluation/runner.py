@@ -28,16 +28,23 @@ FEATURE_ANSWERS = {
     "desired_outcome": "Customers should be able to schedule report exports as CSV.",
     "affected_users": "Account administrators and reporting analysts.",
     "business_impact": "It should reduce manual report preparation and make recurring reporting reliable.",
-    "constraints": "Only users with report-export permission should be able to schedule exports.",
+    "constraints": "The schedule should be limited to designated account administrators.",
 }
 
 
-def _complete_issue(client: TestClient, description: str, answers: dict) -> tuple[dict, float]:
-    created = client.post("/api/v1/issues", json={"description": description})
-    if created.status_code != 201:
-        raise AssertionError(f"Issue creation failed: {created.status_code} {created.text}")
-
-    issue = created.json()
+def _complete_issue(
+    client: TestClient,
+    description: str,
+    answers: dict,
+    initial_issue: dict | None = None,
+) -> tuple[dict, float]:
+    if initial_issue is None:
+        created = client.post("/api/v1/issues", json={"description": description})
+        if created.status_code != 201:
+            raise AssertionError(f"Issue creation failed: {created.status_code} {created.text}")
+        issue = created.json()
+    else:
+        issue = initial_issue
     relevant_fields = list(answers)
     for _ in range(8):
         if issue.get("is_complete"):
@@ -101,7 +108,12 @@ def _scenario_ambiguous_bug(client: TestClient) -> dict:
         and first.get("classification") is None
     )
 
-    issue, completeness = _complete_issue(client, description, BUG_ANSWERS)
+    issue, completeness = _complete_issue(
+        client,
+        description,
+        BUG_ANSWERS,
+        initial_issue=first,
+    )
     report = issue.get("investigation_report") or {}
     passed = (
         asked_for_context
@@ -288,7 +300,8 @@ def _scenario_conflicting_knowledge(client: TestClient) -> dict:
     )
     conflict_count = len(plan.get("conflicts", []))
     passed = (
-        len(flagged) >= 2
+        (issue.get("classification") or {}).get("category") == "new_feature"
+        and len(flagged) >= 2
         and plan.get("status") == "needs_conflict_review"
         and conflict_count >= 1
         and approval_blocked
