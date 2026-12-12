@@ -1,4 +1,5 @@
-from typing import TypedDict
+import operator
+from typing import Annotated, TypedDict
 
 
 class IssueState(TypedDict, total=False):
@@ -8,4 +9,12 @@ class IssueState(TypedDict, total=False):
     description: str
     status: str
     created_at: str
-    timeline: list[dict[str, str]]
+    messages: Annotated[list[dict[str, str]], operator.add]
+    timeline: Annotated[list[dict[str, str]], operator.add]
+    requirements: dict
+    missing_information: list[str]
+    next_question: str | None
+    next_question_field: str | None
+    is_complete: bool
+    analysis_summary: str
+    analysis_confidence: float

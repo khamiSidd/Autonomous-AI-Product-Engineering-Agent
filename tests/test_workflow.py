@@ -1,17 +1,33 @@
-from backend.app.graph.workflow import issue_graph
+from backend.app.services.issue_service import add_issue_message, create_issue
 
 
-def test_issue_graph_registers_intake_event():
-    initial_state = {
-        "issue_id": "test-issue-1",
-        "description": "The collection dashboard shows the wrong total.",
-        "status": "new",
-        "created_at": "2026-12-12T12:00:00+00:00",
-        "timeline": [],
-    }
+def test_new_issue_starts_requirement_gathering():
+    result = create_issue("The collection dashboard shows incorrect numbers.")
 
-    result = issue_graph.invoke(initial_state)
+    assert result["status"] == "collecting_requirements"
+    assert result["is_complete"] is False
+    assert result["next_question"]
+    assert result["messages"][0]["role"] == "user"
+    assert result["messages"][1]["role"] == "assistant"
+    assert result["timeline"][0]["event_type"] == "issue_created"
 
-    assert result["status"] == "received"
-    assert len(result["timeline"]) == 1
-    assert result["timeline"][0]["event_type"] == "issue_received"
+
+def test_follow_up_updates_the_same_issue_thread():
+    created = create_issue("The collection dashboard shows incorrect numbers.")
+    issue_id = created["issue_id"]
+    asked_field = created["next_question_field"]
+
+    result = add_issue_message(issue_id, "The issue is on the daily collections dashboard.")
+
+    assert result is not None
+    assert result["issue_id"] == issue_id
+    assert result["requirements"][asked_field] == (
+        "The issue is on the daily collections dashboard."
+    )
+    assert len(result["messages"]) == 4
+    assert result["messages"][2]["role"] == "user"
+    assert result["messages"][3]["role"] == "assistant"
+
+
+def test_unknown_issue_is_not_updated():
+    assert add_issue_message("missing-issue-id", "Additional context.") is None

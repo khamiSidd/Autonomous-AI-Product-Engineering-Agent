@@ -2,82 +2,86 @@
 
 An AI-native platform that turns natural-language business and operations requests into investigated, classified, tracked, and verifiable outcomes.
 
-## Project status
+## Current milestone
 
-**Milestone 0 — Repository foundation**
+**Milestone 1 — Requirement gathering**
 
-This repository is being developed incrementally. The first milestone establishes the application structure and engineering conventions. Agent workflows will be added in subsequent milestones.
+The backend currently supports:
+- Creating an issue from a natural-language description.
+- Maintaining a conversation thread for each issue.
+- Extracting facts into a structured requirement profile.
+- Asking a follow-up question when important context is missing.
+- Running the requirement workflow through LangGraph.
+- Using either a deterministic demo analyzer or a configured LLM provider.
 
-## Planned capabilities
+See [requirement-gathering documentation](docs/REQUIREMENT_GATHERING.md) and the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
 
-- Dynamic requirement gathering
-- Request classification and reclassification
-- Bug investigation in an isolated sandbox
-- Product requirement document (PRD) generation
-- Human approval and ownership workflows
-- Historical knowledge retrieval
-- Auditability, evaluation, and failure recovery
+## Technology
 
-## Initial architecture
-
-- **Backend:** Python + FastAPI
-- **Orchestration:** LangGraph
-- **Persistence:** PostgreSQL (planned)
-- **Knowledge retrieval:** vector search (planned)
-- **Frontend:** to be selected after the first backend milestone
-
-The initial implementation will keep core domain logic independent of vendor-specific LLM APIs.
-
-## Repository layout
-
-```text
-backend/
-  app/
-    api/
-    core/
-    graph/
-    schemas/
-    services/
-    tools/
-tests/
-sandbox/
-docs/
-```
+- Python 3.11+
+- FastAPI
+- LangGraph
+- LangChain structured model output
+- Pydantic
+- Pytest
 
 ## Local setup
 
-Python 3.11 or newer is recommended.
+Python 3.12 is recommended.
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate       # macOS / Linux
-# .venv\\Scripts\\activate    # Windows PowerShell
+git clone https://github.com/khamiSidd/Autonomous-AI-Product-Engineering-Agent.git
+cd Autonomous-AI-Product-Engineering-Agent
+git checkout setup
 
+python3.12 -m venv .venv
+source .venv/bin/activate       # macOS / Linux
+python -m pip install --upgrade pip
 pip install -r requirements.txt
+
 cp .env.example .env
 uvicorn backend.app.main:app --reload
 ```
 
-The API health endpoint will be available at `http://127.0.0.1:8000/health`.
+The API documentation is available at `http://127.0.0.1:8000/docs`.
 
-## Configuration
+## Model configuration
 
-Copy `.env.example` to `.env` and provide credentials only when the corresponding integration is implemented. Never commit real API keys or secrets.
+The default `APP_LLM_PROVIDER=mock` mode works without a model key and is used by automated tests. It provides a limited deterministic follow-up sequence.
 
-## Development principles
+To use Gemini, install `requirements-gemini.txt`, set `APP_LLM_PROVIDER=google_genai`, set `APP_LLM_MODEL` to a model ID available to your account, and set `GOOGLE_API_KEY` in your local `.env`.
 
-1. Every issue has a persistent, explicit workflow state.
-2. Agents use shared state and typed interfaces rather than isolated chat histories.
+To use OpenAI, install `requirements-openai.txt`, set `APP_LLM_PROVIDER=openai`, set `APP_LLM_MODEL` to a model ID available to your account, and set `OPENAI_API_KEY` in your local `.env`.
+
+Never commit real API keys or secrets.
+
+## API endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/health` | Health check |
+| POST | `/api/v1/issues` | Create an issue and start requirement gathering |
+| GET | `/api/v1/issues/{issue_id}` | Read the current issue and conversation |
+| POST | `/api/v1/issues/{issue_id}/messages` | Add context and continue the conversation |
+
+## Tests
+
+```bash
+python -m pytest -v
+```
+
+## Current limitations
+
+- Conversation checkpoints are in memory and are lost when the backend process restarts.
+- The demo analyzer is deterministic; use a real LLM provider for contextual extraction and question selection.
+- Authentication, role-based access control, and database persistence are not implemented yet.
+- The confidence score is not calibrated and must not be interpreted as a probability.
+
+## Engineering principles
+
+1. Each issue has an explicit workflow state and conversation history.
+2. Agents share structured state rather than maintaining disconnected chat histories.
 3. External actions are performed through bounded tools with explicit permissions.
 4. Code changes are tested in a sandbox; production changes require human approval.
 5. Decisions, evidence, and state transitions are auditable.
-6. AI outputs are treated as proposals until validated.
-
-## Documentation
-
-- [Architecture decisions](docs/decisions/README.md)
-- [Implementation plan](docs/IMPLEMENTATION_PLAN.md)
-
-## License
-
-To be decided.
+6. AI outputs remain proposals until validated.

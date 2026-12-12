@@ -1,3 +1,9 @@
+[project]
+name = "autonomous-ai-product-engineering-agent"
+version = "0.1.0"
+description = "AI-native product and engineering issue lifecycle automation"
+requires-python = ">=3.11"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]

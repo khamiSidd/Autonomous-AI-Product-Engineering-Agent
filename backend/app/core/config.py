@@ -6,6 +6,8 @@ class Settings(BaseSettings):
 
     app_name: str = "Autonomous AI Product & Engineering Agent"
     api_v1_prefix: str = "/api/v1"
+    llm_provider: str = "mock"
+    llm_model: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",

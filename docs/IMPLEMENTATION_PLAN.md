@@ -6,27 +6,31 @@
 - [x] Establish FastAPI application layout
 - [x] Add a typed LangGraph issue state
 - [x] Add the first issue-intake graph node
-- [ ] Run the test suite in an environment with project dependencies installed
+- [x] Add initial API and workflow tests
 
-## Milestone 1 — Requirement gathering and classification
+## Milestone 1 — Requirement gathering
 
-- [ ] Add conversation and requirement models
-- [ ] Detect missing information and generate contextual follow-up questions
-- [ ] Add an LLM provider adapter with structured output
-- [ ] Classify requests into bug, feature, enhancement, configuration/operational issue, or duplicate
-- [ ] Support classification revision when new evidence arrives
+- [x] Add a structured requirement profile
+- [x] Add a continuing conversation per issue
+- [x] Preserve conversation state between API requests using a LangGraph checkpoint
+- [x] Add contextual follow-up question generation
+- [x] Add provider-neutral structured LLM integration
+- [x] Add tests for issue creation, follow-up messages, retrieval, and invalid input
+- [ ] Run the expanded test suite locally and verify the real LLM provider with an API key
 
-## Milestone 2 — Persistence and knowledge
+## Milestone 2 — Classification and persistence
 
-- [ ] Persist issues, messages, state snapshots, and decision events
-- [ ] Add a retrieval layer for historical issues and product documentation
+- [ ] Classify requests as bug, feature, enhancement, configuration/operational issue, or duplicate
+- [ ] Support evidence-based reclassification
+- [ ] Persist issues, conversations, state snapshots, and decision events in a database
+- [ ] Add retrieval for historical issues and product documentation
 - [ ] Track source, timestamp, and freshness for retrieved knowledge
 
 ## Milestone 3 — Bug investigation sandbox
 
 - [ ] Build a sample collection application with deterministic, seeded defects
 - [ ] Add bounded tools for logs, API inspection, database queries, and repository reads
-- [ ] Propose patches in an isolated workspace
+- [ ] Propose patches in an isolated working copy
 - [ ] Run tests and require human review before integration
 
 ## Milestone 4 — Product management and ownership

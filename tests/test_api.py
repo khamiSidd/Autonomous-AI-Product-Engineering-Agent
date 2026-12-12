@@ -12,14 +12,59 @@ def test_health_endpoint():
     assert response.json()["status"] == "ok"
 
 
-def test_submit_issue_runs_intake_workflow():
+def test_submit_issue_starts_requirement_gathering():
     response = client.post(
         "/api/v1/issues",
-        json={"description": "The collection dashboard shows the wrong total."},
+        json={"description": "The collection dashboard shows incorrect numbers."},
     )
 
     assert response.status_code == 201
     body = response.json()
-    assert body["status"] == "received"
-    assert body["description"] == "The collection dashboard shows the wrong total."
-    assert len(body["timeline"]) == 1
+    assert body["status"] == "collecting_requirements"
+    assert body["next_question"]
+    assert body["is_complete"] is False
+    assert len(body["messages"]) == 2
+
+
+def test_follow_up_message_continues_issue_conversation():
+    created = client.post(
+        "/api/v1/issues",
+        json={"description": "The collection dashboard shows incorrect numbers."},
+    )
+    issue_id = created.json()["issue_id"]
+
+    response = client.post(
+        f"/api/v1/issues/{issue_id}/messages",
+        json={"message": "It is the daily collections dashboard."},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body["messages"]) == 4
+    assert body["messages"][2]["role"] == "user"
+    assert body["messages"][3]["role"] == "assistant"
+
+
+def test_get_issue_returns_latest_conversation():
+    created = client.post(
+        "/api/v1/issues",
+        json={"description": "The collection dashboard shows incorrect numbers."},
+    )
+    issue_id = created.json()["issue_id"]
+
+    response = client.get(f"/api/v1/issues/{issue_id}")
+
+    assert response.status_code == 200
+    assert response.json()["issue_id"] == issue_id
+
+
+def test_submit_issue_rejects_short_description():
+    response = client.post("/api/v1/issues", json={"description": "Bug"})
+
+    assert response.status_code == 422
+
+
+def test_unknown_issue_returns_404():
+    response = client.get("/api/v1/issues/00000000-0000-0000-0000-000000000000")
+
+    assert response.status_code == 404

@@ -1,7 +1,10 @@
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from backend.app.schemas.requirement import RequirementProfile
 
 
 class IssueCreate(BaseModel):
@@ -10,6 +13,19 @@ class IssueCreate(BaseModel):
     description: str = Field(min_length=10, max_length=5000)
 
     model_config = ConfigDict(str_strip_whitespace=True)
+
+
+class IssueMessageCreate(BaseModel):
+    """A follow-up message in an existing issue conversation."""
+
+    message: str = Field(min_length=1, max_length=5000)
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+
+class ConversationMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str
 
 
 class IssueEvent(BaseModel):
@@ -23,4 +39,11 @@ class IssueResponse(BaseModel):
     description: str
     status: str
     created_at: datetime
+    messages: list[ConversationMessage]
+    requirements: RequirementProfile
+    missing_information: list[str]
+    next_question: str | None
+    is_complete: bool
+    analysis_summary: str
+    analysis_confidence: float
     timeline: list[IssueEvent]
