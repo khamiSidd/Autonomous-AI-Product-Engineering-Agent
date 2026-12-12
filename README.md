@@ -4,17 +4,18 @@ An AI-native platform that turns natural-language business and operations reques
 
 ## Current milestone
 
-**Milestone 1 — Requirement gathering**
+**Milestone 2 — Requirement gathering and classification**
 
 The backend currently supports:
 - Creating an issue from a natural-language description.
 - Maintaining a conversation thread for each issue.
 - Extracting facts into a structured requirement profile.
 - Asking a follow-up question when important context is missing.
-- Running the requirement workflow through LangGraph.
-- Using either a deterministic demo analyzer or a configured LLM provider.
+- Classifying sufficiently clarified issues as a bug, new feature, enhancement, configuration/operational issue, or duplicate.
+- Recording classification rationale, evidence, confidence, and whether human review is needed.
+- Running with a deterministic demo analyzer or a configured LLM provider.
 
-See [requirement-gathering documentation](docs/REQUIREMENT_GATHERING.md) and the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
+See [requirement-gathering documentation](docs/REQUIREMENT_GATHERING.md), [classification documentation](docs/CLASSIFICATION.md), and the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
 
 ## Technology
 
@@ -47,7 +48,7 @@ The API documentation is available at `http://127.0.0.1:8000/docs`.
 
 ## Model configuration
 
-The default `APP_LLM_PROVIDER=mock` mode works without a model key and is used by automated tests. It provides a limited deterministic follow-up sequence.
+The default `APP_LLM_PROVIDER=mock` mode works without a model key and is used by automated tests. It provides a limited deterministic follow-up sequence and phrase-based classifier.
 
 To use Gemini, install `requirements-gemini.txt`, set `APP_LLM_PROVIDER=google_genai`, set `APP_LLM_MODEL` to a model ID available to your account, and set `GOOGLE_API_KEY` in your local `.env`.
 
@@ -73,9 +74,11 @@ python -m pytest -v
 ## Current limitations
 
 - Conversation checkpoints are in memory and are lost when the backend process restarts.
-- The demo analyzer is deterministic; use a real LLM provider for contextual extraction and question selection.
+- The demo analyzer and classifier are deterministic and limited; use a real LLM provider for contextual extraction and classification.
+- Duplicate classification requires an existing issue candidate. Historical issue retrieval is not implemented yet.
 - Authentication, role-based access control, and database persistence are not implemented yet.
-- The confidence score is not calibrated and must not be interpreted as a probability.
+- Human-review flags are recorded but approval UI and permissions come later.
+- Confidence scores are not calibrated probabilities.
 
 ## Engineering principles
 
