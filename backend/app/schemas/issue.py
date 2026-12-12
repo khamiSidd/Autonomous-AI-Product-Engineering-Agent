@@ -46,6 +46,7 @@ class IssueResponse(BaseModel):
     requirements: RequirementProfile
     missing_information: list[str]
     next_question: str | None
+    next_question_field: str | None
     is_complete: bool
     analysis_summary: str
     analysis_confidence: float
