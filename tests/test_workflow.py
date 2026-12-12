@@ -35,3 +35,35 @@ def test_follow_up_updates_the_same_persisted_issue():
 
 def test_unknown_issue_is_not_updated():
     assert add_issue_message("missing-issue-id", "Additional context.") is None
+
+
+
+def test_new_evidence_can_reclassify_a_completed_issue():
+    issue = create_issue("We need an option to download reports as CSV.")
+    issue_id = issue["issue_id"]
+
+    answers = [
+        "The reporting dashboard.",
+        "Collection managers should download monthly reports as CSV.",
+        "Collection managers.",
+        "It will reduce manual report preparation.",
+        "No additional business constraints are known.",
+    ]
+    for answer in answers:
+        issue = add_issue_message(issue_id, answer)
+
+    assert issue["is_complete"] is True
+    assert issue["classification"]["category"] == "new_feature"
+
+    revised = add_issue_message(
+        issue_id,
+        "I should clarify: this download option already exists, but clicking it returns an error.",
+    )
+
+    assert revised is not None
+    assert revised["classification"]["category"] == "bug"
+    classification_events = [
+        event for event in revised["timeline"]
+        if event["event_type"] == "issue_classified"
+    ]
+    assert len(classification_events) == 2
