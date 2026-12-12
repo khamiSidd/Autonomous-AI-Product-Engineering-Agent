@@ -2,9 +2,14 @@ name: Tests
 
 on:
   push:
-    branches: [main, setup]
+    branches: [main]
   pull_request:
     branches: [main]
+
+# Cancel an older CI run when a newer commit arrives on the same branch.
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
