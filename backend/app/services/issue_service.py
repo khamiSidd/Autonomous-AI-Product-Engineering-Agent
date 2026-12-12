@@ -33,6 +33,8 @@ def create_issue(description: str) -> dict:
         "is_complete": False,
         "analysis_summary": "",
         "analysis_confidence": 0.0,
+        "similar_issues": [],
+        "classification": None,
     }
     return issue_graph.invoke(initial_state, config=_thread_config(issue_id))
 

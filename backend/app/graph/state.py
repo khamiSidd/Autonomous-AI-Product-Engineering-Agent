@@ -18,3 +18,5 @@ class IssueState(TypedDict, total=False):
     is_complete: bool
     analysis_summary: str
     analysis_confidence: float
+    similar_issues: list[dict]
+    classification: dict | None

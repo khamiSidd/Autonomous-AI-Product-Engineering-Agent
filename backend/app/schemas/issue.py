@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from backend.app.schemas.classification import IssueClassification
 from backend.app.schemas.requirement import RequirementProfile
 
 
@@ -46,4 +47,5 @@ class IssueResponse(BaseModel):
     is_complete: bool
     analysis_summary: str
     analysis_confidence: float
+    classification: IssueClassification | None = None
     timeline: list[IssueEvent]

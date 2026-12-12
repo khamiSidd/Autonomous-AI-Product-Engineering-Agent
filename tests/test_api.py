@@ -23,6 +23,7 @@ def test_submit_issue_starts_requirement_gathering():
     assert body["status"] == "collecting_requirements"
     assert body["next_question"]
     assert body["is_complete"] is False
+    assert body["classification"] is None
     assert len(body["messages"]) == 2
 
 
@@ -68,3 +69,35 @@ def test_unknown_issue_returns_404():
     response = client.get("/api/v1/issues/00000000-0000-0000-0000-000000000000")
 
     assert response.status_code == 404
+
+
+def test_completed_requirements_route_to_classification():
+    response = client.post(
+        "/api/v1/issues",
+        json={"description": "The collection dashboard shows incorrect numbers."},
+    )
+    issue_id = response.json()["issue_id"]
+
+    answers = [
+        "The daily collections dashboard.",
+        "It displays 500 as the total collected.",
+        "It should display 650 based on the collection records.",
+        "All collection managers are affected.",
+        "It started this morning and happens on every refresh.",
+    ]
+
+    for answer in answers:
+        response = client.post(
+            f"/api/v1/issues/{issue_id}/messages",
+            json={"message": answer},
+        )
+        assert response.status_code == 200
+
+    body = response.json()
+    assert body["is_complete"] is True
+    assert body["classification"]["category"] == "bug"
+    assert body["status"] == "classified"
+    assert any(
+        event["event_type"] == "issue_classified"
+        for event in body["timeline"]
+    )

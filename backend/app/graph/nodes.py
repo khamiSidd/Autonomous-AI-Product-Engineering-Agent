@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 
+from backend.app.agents.classification_agent import IssueClassifier
 from backend.app.agents.requirement_agent import RequirementAnalyzer
 from backend.app.graph.state import IssueState
 
@@ -50,3 +51,42 @@ def build_requirement_node(analyzer: RequirementAnalyzer):
         }
 
     return gather_requirements
+
+
+def build_classification_node(classifier: IssueClassifier):
+    """Create a node that classifies only sufficiently clarified issues."""
+
+    def classify_issue(state: IssueState) -> dict:
+        if not state.get("is_complete", False):
+            raise ValueError("Cannot classify an issue before requirements are complete.")
+
+        result = classifier.classify(
+            description=state["description"],
+            requirements=state.get("requirements", {}),
+            messages=state.get("messages", []),
+            similar_issues=state.get("similar_issues", []),
+        )
+
+        now = datetime.now(timezone.utc).isoformat()
+        status = (
+            "classification_needs_review"
+            if result.needs_human_review
+            else "classified"
+        )
+        event = {
+            "event_type": "issue_classified",
+            "timestamp": now,
+            "message": (
+                f"Issue provisionally classified as '{result.category}'."
+                if result.needs_human_review
+                else f"Issue classified as '{result.category}'."
+            ),
+        }
+
+        return {
+            "classification": result.model_dump(),
+            "status": status,
+            "timeline": [event],
+        }
+
+    return classify_issue
