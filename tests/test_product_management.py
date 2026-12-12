@@ -41,8 +41,8 @@ def test_generates_versioned_prd_and_linked_tickets(client):
     second = create_plan(client, issue_id)
 
     assert first["version"] == 1
+    assert first["status"] == "draft"
     assert second["version"] == 2
-    assert first["status"] == "superseded"
     assert second["status"] == "draft"
     assert len(second["tickets"]) >= 2
     assert all(ticket["owner"] is None for ticket in second["tickets"])
@@ -51,6 +51,8 @@ def test_generates_versioned_prd_and_linked_tickets(client):
     listed = client.get(f"/api/v1/product/issues/{issue_id}/plans")
     assert listed.status_code == 200
     assert [plan["version"] for plan in listed.json()] == [2, 1]
+    assert listed.json()[0]["status"] == "draft"
+    assert listed.json()[1]["status"] == "superseded"
 
     # Product-management audit events must remain in the issue snapshot timeline,
     # otherwise later issue updates can skip events when appending to the event table.
