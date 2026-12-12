@@ -769,7 +769,7 @@ function App() {
             <span><b>Stakeholder</b> — approve PRDs, resolve conflicts and close completed work.</span>
             <span><b>Admin</b> — all permissions and user administration.</span>
           </div>
-        </section>
+        </section>}
       </div></div>}
     </div>
   );

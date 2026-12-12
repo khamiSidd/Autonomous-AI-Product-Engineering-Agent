@@ -13,6 +13,7 @@ from backend.app.agents.bug_investigation_agent import (
     FixProposal,
 )
 from backend.app.main import app
+from backend.app.core.config import settings
 from backend.app.security.auth import get_current_user
 from backend.app.tools.collection_sandbox import CollectionSandboxTools
 
@@ -382,12 +383,12 @@ def _scenario_failed_fix_recovery() -> dict:
 
 
 def run_evaluation_suite() -> dict:
-    """Run the five assignment scenarios and calculate transparent aggregate metrics."""
+    """Run the five deterministic assignment scenarios and calculate metrics."""
 
     results = []
-    # The assignment evaluation suite exercises workflow behavior, not login.
-    # Supply a synthetic admin identity through FastAPI's test-only dependency
-    # override so the production endpoint authorization remains enabled.
+    # The evaluation measures workflow behavior, not the login experience.
+    # This synthetic admin identity is injected only inside the test harness;
+    # production requests still pass through the real authentication checks.
     previous_override = app.dependency_overrides.get(get_current_user)
     app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
         user_id="evaluation-admin",
@@ -395,13 +396,15 @@ def run_evaluation_suite() -> dict:
     )
     try:
         with TestClient(app) as client:
+            if settings.api_access_token:
+                client.headers.update({"X-API-Key": settings.api_access_token})
             scenarios: list[tuple[str, Callable[[], dict]]] = [
-            ("ambiguous_bug", lambda: _scenario_ambiguous_bug(client)),
-            ("ambiguous_requirement", lambda: _scenario_ambiguous_requirement(client)),
-            ("incorrect_initial_classification", lambda: _scenario_reclassification(client)),
-            ("conflicting_knowledge", lambda: _scenario_conflicting_knowledge(client)),
-            ("failed_autonomous_fix_recovery", _scenario_failed_fix_recovery),
-        ]
+                ("ambiguous_bug", lambda: _scenario_ambiguous_bug(client)),
+                ("ambiguous_requirement", lambda: _scenario_ambiguous_requirement(client)),
+                ("incorrect_initial_classification", lambda: _scenario_reclassification(client)),
+                ("conflicting_knowledge", lambda: _scenario_conflicting_knowledge(client)),
+                ("failed_autonomous_fix_recovery", _scenario_failed_fix_recovery),
+            ]
             for scenario_id, scenario in scenarios:
                 try:
                     results.append(scenario())
@@ -473,7 +476,6 @@ def run_evaluation_suite() -> dict:
         "scenarios": results,
         "all_passed": all(item["passed"] for item in results) and len(results) == 5,
     }
-
 
 def main() -> None:
     parser = argparse.ArgumentParser(
