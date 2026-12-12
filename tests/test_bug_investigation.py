@@ -45,8 +45,8 @@ def test_investigator_proposes_and_tests_fix_in_isolated_workspace(tmp_path):
     assert report["proposed_patch"]["original_source_modified"] is False
 
     original_source = tools.read_source("sandbox/collection_app/summary.py")["content"]
-    assert "status = 'pending'" in original_source
-    assert "status = 'settled'" not in original_source
+    assert "WHERE status = 'pending'" in original_source
+    assert "WHERE status = 'settled'" not in original_source
 
 
 def test_database_tool_rejects_write_queries(tmp_path):
