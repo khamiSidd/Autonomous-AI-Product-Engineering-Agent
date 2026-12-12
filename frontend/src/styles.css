@@ -58,3 +58,24 @@
 .closure-note>span{flex:1}
 .closure-note ul{width:100%;margin:2px 0 0 26px;padding:0 0 0 12px;font-size:9px;line-height:1.6;color:#7a9d8a}
 @media(max-width:760px){.blocker-followup-grid{grid-template-columns:1fr}.panel-actions{width:100%}.panel-actions button{flex:1}.ticket-owner-input{width:90px}.work-item{align-items:flex-start}.work-item-actions{flex-direction:column;align-items:flex-end}}
+
+
+/* Knowledge ingestion and conflict-resolution forms */
+.knowledge-add-form{display:grid;gap:12px;margin-top:16px;padding:16px;background:#f9faff;border:1px solid #e7ebf5;border-radius:10px}
+.knowledge-form-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.knowledge-form-heading>div{display:grid;gap:5px}
+.knowledge-form-heading strong{font:700 12px Manrope,sans-serif;color:#43506a}
+.knowledge-form-heading span,.knowledge-form-footer>span{font-size:9px;line-height:1.5;color:#929cac}
+.knowledge-add-form label,.conflict-resolve-form label{display:grid;gap:6px;font-size:9px;color:#7d8899;font-weight:600}
+.knowledge-add-form input,.knowledge-add-form textarea,.knowledge-add-form select,.conflict-resolve-form input,.conflict-resolve-form textarea{width:100%;min-width:0;border:1px solid #e3e7ef;border-radius:7px;background:#fff;padding:9px;color:#566276;font:inherit;font-size:10px;outline:none}
+.knowledge-add-form textarea,.conflict-resolve-form textarea{resize:vertical;line-height:1.55}
+.knowledge-form-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid #e9edf4;padding-top:11px}
+.knowledge-result-foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.conflict-result-tag,.stale-result-tag{display:inline-flex;align-items:center;gap:4px;padding:4px 7px;border-radius:5px;background:#fff5e7;color:#b9863d;font-size:8px;font-weight:600}
+.stale-result-tag{background:#f0f2f5;color:#8792a2}
+.conflict-record{margin:12px 0}
+.conflict-record .conflict-warning{margin-bottom:8px}
+.conflict-resolve-form{display:grid;gap:8px;margin-left:24px;padding:11px;border:1px solid #f0e8d8;border-radius:8px;background:#fffdfa}
+.conflict-resolve-form .secondary-button{justify-self:start}
+.conflict-resolution-note{margin:0 0 0 24px;font-size:9px;line-height:1.6;color:#718b7d}
+@media(max-width:760px){.knowledge-form-footer{align-items:flex-start;flex-direction:column}.knowledge-form-footer button{width:100%}.form-two-col{grid-template-columns:1fr}.conflict-resolve-form{margin-left:0}}
