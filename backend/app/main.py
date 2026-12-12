@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from backend.app.api.routes.health import router as health_router
@@ -23,7 +24,6 @@ logger = logging.getLogger("agent.http")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Initialise database tables before serving requests."""
-
     init_db()
     yield
 
@@ -35,11 +35,23 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Local Vite development and preview origins. Production deployments should
+# replace this allowlist with the deployed frontend's exact origin.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173", "http://127.0.0.1:5173",
+        "http://localhost:4173", "http://127.0.0.1:4173",
+    ],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 
 @app.middleware("http")
 async def request_observability_and_api_key(request: Request, call_next):
     """Log request metadata, collect metrics, and optionally protect API routes."""
-
     request_id = str(uuid4())
     started = time.perf_counter()
     status_code = 500
@@ -47,22 +59,15 @@ async def request_observability_and_api_key(request: Request, call_next):
 
     try:
         protected_prefix = settings.api_v1_prefix.rstrip("/") + "/"
-        if (
-            settings.api_access_token
-            and (
-                request.url.path == settings.api_v1_prefix
-                or request.url.path.startswith(protected_prefix)
-            )
+        if settings.api_access_token and (
+            request.url.path == settings.api_v1_prefix
+            or request.url.path.startswith(protected_prefix)
         ):
             supplied = request.headers.get("X-API-Key", "")
             if not supplied or not hmac.compare_digest(
-                supplied.encode("utf-8"),
-                settings.api_access_token.encode("utf-8"),
+                supplied.encode("utf-8"), settings.api_access_token.encode("utf-8")
             ):
-                response = JSONResponse(
-                    status_code=401,
-                    content={"detail": "A valid API key is required."},
-                )
+                response = JSONResponse(status_code=401, content={"detail": "A valid API key is required."})
             else:
                 response = await call_next(request)
         else:
@@ -75,21 +80,12 @@ async def request_observability_and_api_key(request: Request, call_next):
         duration = time.perf_counter() - started
         route = request.scope.get("route")
         route_label = getattr(route, "path", "unmatched")
-        method = request.method.upper()
-        http_metrics.record(method, route_label, status_code, duration)
-        logger.info(
-            json.dumps(
-                {
-                    "event": "http_request",
-                    "request_id": request_id,
-                    "method": method,
-                    "route": route_label,
-                    "status_code": status_code,
-                    "duration_ms": round(duration * 1000, 2),
-                },
-                separators=(",", ":"),
-            )
-        )
+        http_metrics.record(request.method.upper(), route_label, status_code, duration)
+        logger.info(json.dumps({
+            "event": "http_request", "request_id": request_id, "method": request.method.upper(),
+            "route": route_label, "status_code": status_code,
+            "duration_ms": round(duration * 1000, 2),
+        }, separators=(",", ":")))
 
 
 app.include_router(health_router)
