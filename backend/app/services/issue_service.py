@@ -92,7 +92,6 @@ def _persist_state(state: dict) -> None:
 
         session.commit()
 
-    # Store the latest issue snapshot as a retrievable knowledge source.
     knowledge_service.upsert_issue(state)
 
 
@@ -124,6 +123,7 @@ def create_issue(description: str) -> dict:
         "similar_issues": [],
         "knowledge_context": [],
         "classification": None,
+        "investigation_report": None,
     }
     enriched_state = _enrich_with_knowledge(initial_state)
     result = issue_graph.invoke(enriched_state)

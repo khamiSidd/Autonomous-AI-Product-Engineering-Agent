@@ -4,18 +4,19 @@ An AI-native platform that turns natural-language business and operations reques
 
 ## Current milestone
 
-**Milestone 3 — Persistence and organisational knowledge**
+**Milestone 4 — Bug investigation sandbox**
 
 The backend currently supports:
 - Creating an issue from natural language and gathering requirements conversationally.
 - Classifying sufficiently clarified issues into the five assignment categories.
 - Persisting issue snapshots, messages, and decision events in SQL.
-- Resuming an issue conversation from its database snapshot after an application restart.
-- Ingesting product documents, PRDs, business rules, and historical issue knowledge with source metadata.
-- Retrieving relevant knowledge and supplying it to LLM prompts.
-- Tracking source freshness, superseded versions, and possible conflicts.
+- Retrieving source-aware organisational knowledge.
+- Investigating bug-classified issues in a deterministic collection-management sandbox.
+- Inspecting a sandbox API, read-only SQLite records, recent logs, and allowlisted source files.
+- Proposing a constrained correction in an isolated working copy and running sandbox acceptance tests.
+- Recording the evidence, proposed patch, test output, and required human review in the issue state.
 
-See [requirement gathering](docs/REQUIREMENT_GATHERING.md), [classification](docs/CLASSIFICATION.md), [persistence and knowledge](docs/PERSISTENCE_AND_KNOWLEDGE.md), and the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
+See [requirement gathering](docs/REQUIREMENT_GATHERING.md), [classification](docs/CLASSIFICATION.md), [persistence and knowledge](docs/PERSISTENCE_AND_KNOWLEDGE.md), [bug investigation](docs/BUG_INVESTIGATION.md), and the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
 
 ## Technology
 
@@ -37,7 +38,7 @@ cd Autonomous-AI-Product-Engineering-Agent
 git switch setup
 
 python3.12 -m venv .venv
-source .venv/bin/activate       # macOS / Linux
+source .venv/bin/activate
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 
@@ -78,21 +79,9 @@ API documentation: `http://127.0.0.1:8000/docs`.
 
 The default `APP_LLM_PROVIDER=mock` and `APP_EMBEDDING_PROVIDER=mock` modes work without API keys. Mock embeddings are deterministic hashed-token vectors and are only a local lexical baseline.
 
-To use Gemini, install:
+To use Gemini, install `requirements-gemini.txt`, set `APP_LLM_PROVIDER=google_genai`, `APP_LLM_MODEL` to a supported chat model, `APP_EMBEDDING_PROVIDER=google_genai`, `APP_EMBEDDING_MODEL=gemini-embedding-2-preview`, and `GOOGLE_API_KEY` in `.env`.
 
-```bash
-pip install -r requirements-gemini.txt
-```
-
-Set `APP_LLM_PROVIDER=google_genai`, `APP_LLM_MODEL` to a chat model available to your account, `APP_EMBEDDING_PROVIDER=google_genai`, `APP_EMBEDDING_MODEL=gemini-embedding-2-preview`, and `GOOGLE_API_KEY` in `.env`.
-
-To use OpenAI, install:
-
-```bash
-pip install -r requirements-openai.txt
-```
-
-Set `APP_LLM_PROVIDER=openai`, `APP_LLM_MODEL` to a chat model available to your account, `APP_EMBEDDING_PROVIDER=openai`, `APP_EMBEDDING_MODEL=text-embedding-3-small`, and `OPENAI_API_KEY` in `.env`.
+To use OpenAI, install `requirements-openai.txt`, set `APP_LLM_PROVIDER=openai`, `APP_LLM_MODEL` to a supported chat model, `APP_EMBEDDING_PROVIDER=openai`, `APP_EMBEDDING_MODEL=text-embedding-3-small`, and `OPENAI_API_KEY` in `.env`.
 
 Never commit real API keys or secrets.
 
@@ -113,23 +102,24 @@ Never commit real API keys or secrets.
 python -m pytest -v
 ```
 
-GitHub Actions runs the suite against PostgreSQL 16. Local tests use the database configured by `APP_DATABASE_URL`.
+GitHub Actions runs the suite against PostgreSQL 16. Local tests use the database configured by `APP_DATABASE_URL`. The seeded bug acceptance tests are run separately in an isolated workspace by the investigation tools.
 
 ## Current limitations
 
-- The default mock analyzer/classifier are deterministic and limited. Configure a real LLM provider for contextual reasoning.
-- Mock embeddings use feature hashing, not a semantic embedding model.
-- Similarity ranking currently loads active vectors into Python. Use pgvector or a dedicated vector database before scaling.
+- The mock analyzer/classifier and mock bug fixer are deterministic demonstrations; configure a real LLM provider for contextual reasoning.
+- The bug investigation tool is deliberately restricted to one seeded collection-summary defect and one allowlisted file.
+- The patch is tested in a copied workspace but is not merged, deployed, or applied to the checked-out source.
+- This is a filesystem/process-level sandbox, not a hardened OS container. Do not run untrusted patches or expose it as a public service.
+- Mock embeddings use feature hashing, not semantic embeddings.
+- Similarity ranking loads active vectors into Python; use pgvector or a dedicated vector database before scaling.
 - SQLAlchemy `create_all` is used for this prototype; add Alembic migrations before production.
-- Human-review flags are recorded, but approval UI and permissions are not implemented.
-- The knowledge ingestion endpoint is unauthenticated and must not be exposed publicly.
-- Authentication/RBAC, bug investigation, and product PRD generation remain future milestones.
+- Approval UI, authentication/RBAC, and audit permissions remain future work.
 
 ## Engineering principles
 
 1. Each issue has an explicit database-backed workflow state and conversation history.
 2. Agents share structured state rather than disconnected chat histories.
 3. External actions are bounded by explicit permissions.
-4. Code changes are tested in a sandbox; production changes require human approval.
+4. Proposed code changes are tested in an isolated sandbox; integration requires human approval.
 5. Decisions, evidence, source metadata, and state transitions are auditable.
 6. AI outputs remain proposals until validated.

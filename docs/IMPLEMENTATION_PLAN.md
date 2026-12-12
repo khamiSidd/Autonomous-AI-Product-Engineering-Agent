@@ -41,10 +41,14 @@
 
 ## Milestone 4 — Bug investigation sandbox
 
-- [ ] Build a sample collection application with deterministic, seeded defects
-- [ ] Add bounded tools for logs, API inspection, database queries, and repository reads
-- [ ] Propose patches in an isolated working copy
-- [ ] Run tests and require human review before integration
+- [x] Build a sample collection application with deterministic, seeded defects
+- [x] Add bounded tools for logs, API inspection, database queries, and repository reads
+- [x] Diagnose a mismatch using API, database, log, and source evidence
+- [x] Propose a constrained patch in an isolated working copy
+- [x] Run sandbox acceptance tests against the proposed patch
+- [x] Route bug-classified issues through the investigation node
+- [x] Require human review after tests pass
+- [ ] Generalise investigation beyond the seeded collection example and add OS/container-level isolation
 
 ## Milestone 5 — Product management and ownership
 

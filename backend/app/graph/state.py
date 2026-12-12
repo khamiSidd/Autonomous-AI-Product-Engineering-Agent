@@ -21,3 +21,4 @@ class IssueState(TypedDict, total=False):
     similar_issues: list[dict]
     knowledge_context: list[dict]
     classification: dict | None
+    investigation_report: dict | None

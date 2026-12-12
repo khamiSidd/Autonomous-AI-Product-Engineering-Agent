@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 
+from backend.app.agents.bug_investigation_agent import BugInvestigationAgent
 from backend.app.agents.classification_agent import IssueClassifier
 from backend.app.agents.requirement_agent import RequirementAnalyzer
 from backend.app.graph.state import IssueState
@@ -84,3 +85,35 @@ def build_classification_node(classifier: IssueClassifier):
         }
 
     return classify_issue
+
+
+def build_bug_investigation_node(investigator: BugInvestigationAgent):
+    """Create a node that only investigates issues classified as bugs."""
+
+    def investigate_bug(state: IssueState) -> dict:
+        if (state.get("classification") or {}).get("category") != "bug":
+            raise ValueError("Bug investigation can only run for bug-classified issues.")
+
+        report = investigator.investigate(state)
+        now = datetime.now(timezone.utc).isoformat()
+        status = (
+            "fix_proposed_pending_review"
+            if report.get("status") == "fix_proposed_tests_passed"
+            else "bug_investigation_needs_review"
+        )
+        event = {
+            "event_type": "bug_investigation_completed",
+            "timestamp": now,
+            "message": (
+                "A proposed sandbox fix passed acceptance tests and is awaiting human review."
+                if report.get("status") == "fix_proposed_tests_passed"
+                else f"Bug investigation finished with status '{report.get('status')}'."
+            ),
+        }
+        return {
+            "investigation_report": report,
+            "status": status,
+            "timeline": [event],
+        }
+
+    return investigate_bug
